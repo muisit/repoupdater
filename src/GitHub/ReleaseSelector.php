@@ -28,7 +28,20 @@ final class ReleaseSelector {
 	 * @param Package                          $package  The package to select for.
 	 */
 	public function select( array $releases, Package $package ): ?Release {
-		$best = null;
+		return $this->eligible( $releases, $package )[0] ?? null;
+	}
+
+	/**
+	 * Returns all installable releases for the package's channel, highest version first.
+	 *
+	 * Skipped: drafts, pre-releases on the stable channel, tags that are not versions, releases without a matching zip.
+	 *
+	 * @param array<int, array<string, mixed>> $releases Normalized releases.
+	 * @param Package                          $package  The package.
+	 * @return array<int, Release>
+	 */
+	public function eligible( array $releases, Package $package ): array {
+		$eligible = array();
 
 		foreach ( $releases as $data ) {
 			if ( ! empty( $data['draft'] ) ) {
@@ -44,9 +57,6 @@ final class ReleaseSelector {
 			if ( null === $version ) {
 				continue;
 			}
-			if ( null !== $best && version_compare( $version, $best->version, '<=' ) ) {
-				continue;
-			}
 
 			$assets = array();
 			foreach ( (array) ( $data['assets'] ?? array() ) as $asset ) {
@@ -59,7 +69,7 @@ final class ReleaseSelector {
 				continue;
 			}
 
-			$best = new Release(
+			$eligible[] = new Release(
 				$version,
 				$tag,
 				$prerelease,
@@ -70,7 +80,8 @@ final class ReleaseSelector {
 			);
 		}//end foreach
 
-		return $best;
+		usort( $eligible, static fn( Release $a, Release $b ): int => version_compare( $b->version, $a->version ) );
+		return $eligible;
 	}
 
 	/**

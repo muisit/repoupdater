@@ -42,8 +42,23 @@ define( 'REPOUPDATER_TOKENS', array(
 ) );
 ```
 
+Or store it in wp-admin under **Settings → RepoUpdater → Tokens**: it is tested against
+GitHub, stored encrypted, and never shown again. A token in `wp-config.php` wins over one in
+the database for the same scope.
+
 The token is only ever sent to `api.github.com`, never to the storage host GitHub redirects
-downloads to. Storing tokens encrypted in the database from wp-admin comes in a later version.
+downloads to.
+
+### Settings → RepoUpdater
+
+- **Overview**: managed plugins, installed and latest version, last check, errors, and
+  "Check now" / "Check all now" (asks GitHub right away and refreshes the Updates screen).
+- **Tokens**: add, test and delete tokens; shows which token each repository uses.
+- **Settings**: how long release data is reused (1–168 hours, default 6) and a debug log.
+- **Log**: the last 50 checks, downloads, updates and errors.
+
+"View details" on the Plugins and Updates screens shows the repository's README and the
+release notes, instead of asking wordpress.org.
 
 ## Development
 
@@ -59,13 +74,19 @@ PHP_IMAGE=php:8.4-cli bin/dev test   # tests on another PHP version
 With a local PHP 8.1+ (with the dom, mbstring and xml extensions) you can also use
 `composer install` and `composer check` directly.
 
+`composer install` also runs [Strauss](https://github.com/BrianHenryIE/strauss) (pinned
+version, checksum verified, see `bin/strauss.php`). It copies Parsedown into
+`vendor-prefixed/` as `RepoUpdater_Vendor_Parsedown`, so it cannot clash with another
+plugin's Parsedown.
+
 ### WordPress test site (wp-env)
 
 ```bash
 npm install
 npm run env:start   # WordPress 7.2 on http://localhost:8888 (admin / password)
 npm run smoke       # activate the plugin and fail on any notice in debug.log
-npm run e2e         # update a test plugin 1.0.0 → 1.1.0 through RepoUpdater
+npm run e2e         # update a public and a private test plugin through RepoUpdater
+npm run e2e:ui      # click through every tab of Settings → RepoUpdater
 npm run env:stop
 ```
 

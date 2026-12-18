@@ -89,6 +89,42 @@ class TokenVault {
 	}
 
 	/**
+	 * Returns the scope whose token token_for() would use for a repository, or null for anonymous access.
+	 *
+	 * @param RepoUrl $repo Repository.
+	 */
+	public function scope_for( RepoUrl $repo ): ?string {
+		foreach ( self::scopes_for( $repo ) as $scope ) {
+			if ( null !== $this->token( $scope ) ) {
+				return $scope;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Lists the scopes that have a valid token in wp-config.php.
+	 *
+	 * @return array<int, string>
+	 */
+	public function constant_scopes(): array {
+		$scopes = array();
+		if ( null !== $this->constant_token( '' ) ) {
+			$scopes[] = '';
+		}
+		$tokens = ( $this->constant )( 'REPOUPDATER_TOKENS' );
+		if ( is_array( $tokens ) ) {
+			foreach ( array_keys( $tokens ) as $key ) {
+				$scope = self::normalize_scope( (string) $key );
+				if ( '' !== $scope && self::is_valid_scope( $scope ) && null !== $this->constant_token( $scope ) ) {
+					$scopes[] = $scope;
+				}
+			}
+		}
+		return array_values( array_unique( $scopes ) );
+	}
+
+	/**
 	 * Lists the scopes that have a token in the database.
 	 *
 	 * @return array<int, string>

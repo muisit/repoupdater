@@ -92,6 +92,14 @@ add_filter(
 			return repoupdater_e2e_response( 404, '{"message":"Not Found"}' );
 		}
 
+		if ( array( $repo ) === $rest ) {
+			return repoupdater_e2e_response( 200, '{"full_name":"repoupdater-e2e/' . $repo . '","private":' . ( in_array( $repo, REPOUPDATER_E2E_PRIVATE, true ) ? 'true' : 'false' ) . '}' );
+		}
+
+		if ( array( $repo, 'readme' ) === $rest ) {
+			return repoupdater_e2e_response( 200, "# E2E README\n\nThis plugin is **only for tests**.\n\n<script>alert('xss')</script>\n" );
+		}
+
 		if ( array( $repo, 'releases' ) === $rest ) {
 			$json = (string) file_get_contents( $build . $repo . '-releases.json' );
 			return repoupdater_e2e_response( 200, $json, array( 'etag' => '"' . md5( $json ) . '"' ) );

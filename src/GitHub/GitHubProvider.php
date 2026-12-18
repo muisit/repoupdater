@@ -14,6 +14,7 @@ use RepoUpdater\Http\HttpException;
 use RepoUpdater\Http\Response;
 use RepoUpdater\Package\Package;
 use RepoUpdater\Package\RepoUrl;
+use RepoUpdater\Storage\Log;
 use RepoUpdater\Storage\ReleaseCache;
 use RepoUpdater\Storage\TokenVault;
 
@@ -43,13 +44,120 @@ class GitHubProvider implements ProviderInterface {
 	 * @param ReleaseCache    $cache    Release cache.
 	 * @param ReleaseSelector $selector Release selection logic.
 	 * @param TokenVault      $tokens   GitHub tokens.
+	 * @param Log|null        $log      Activity log.
 	 */
 	public function __construct(
 		private readonly Client $client,
 		private readonly ReleaseCache $cache,
 		private readonly ReleaseSelector $selector,
-		private readonly TokenVault $tokens
+		private readonly TokenVault $tokens,
+		private readonly ?Log $log = null
 	) {
+	}
+
+	/**
+	 * Returns the release the cache knows about, without calling GitHub. For display only.
+	 *
+	 * @param Package $package The package.
+	 */
+	public function cached_release( Package $package ): ?Release {
+		$entry = $this->cache->get( $package->repo );
+		return null === $entry ? null : $this->selector->select( $entry['releases'], $package );
+	}
+
+	/**
+	 * Returns when a repository was last checked and the last error, without calling GitHub.
+	 *
+	 * @param RepoUrl $repo Repository.
+	 * @return array{checked_at: int, error: string}|null Null when it was never checked.
+	 */
+	public function status( RepoUrl $repo ): ?array {
+		$entry = $this->cache->get( $repo );
+		if ( null === $entry ) {
+			return null;
+		}
+		return array(
+			'checked_at' => $entry['checked_at'],
+			'error'      => $entry['error'],
+		);
+	}
+
+	/**
+	 * Returns the installable releases for the package's channel, newest first (for the changelog).
+	 *
+	 * @param Package $package The package.
+	 * @param int     $limit   Maximum number of releases.
+	 * @return array<int, Release>
+	 */
+	public function recent_releases( Package $package, int $limit = 10 ): array {
+		return array_slice( $this->selector->eligible( $this->releases( $package->repo ), $package ), 0, $limit );
+	}
+
+	/**
+	 * Returns the repository's README as Markdown, cached like the releases; empty when unavailable.
+	 *
+	 * @param RepoUrl $repo Repository.
+	 */
+	public function readme( RepoUrl $repo ): string {
+		$key    = 'repoupdater_readme_' . md5( $repo->key() );
+		$cached = get_transient( $key );
+		if ( is_string( $cached ) ) {
+			return $cached;
+		}
+
+		$readme = '';
+		$ttl    = $this->ttl();
+		try {
+			$response = $this->client->get( $repo->api_url( 'readme' ), $this->api_headers( $repo, 'application/vnd.github.raw+json' ) );
+			if ( 200 === $response->status ) {
+				$readme = $response->body;
+			} elseif ( 404 !== $response->status ) {
+				$ttl = min( self::ERROR_RETRY, $ttl );
+			}
+		} catch ( HttpException $e ) {
+			$ttl = min( self::ERROR_RETRY, $ttl );
+		}
+
+		set_transient( $key, $readme, $ttl );
+		return $readme;
+	}
+
+	/**
+	 * Checks a token against GitHub and describes the result.
+	 *
+	 * With a repository: checks the token can read it. Without: checks the token is valid.
+	 *
+	 * @param string       $token The token to test (not necessarily stored yet).
+	 * @param RepoUrl|null $repo  Repository to check access to, or null.
+	 * @return string Human readable success message.
+	 * @throws HttpException When the token does not work.
+	 */
+	public function test_token( string $token, ?RepoUrl $repo = null ): string {
+		$headers  = array(
+			'Accept'               => 'application/vnd.github+json',
+			'X-GitHub-Api-Version' => '2022-11-28',
+			'Authorization'        => 'Bearer ' . $token,
+		);
+		$url      = null === $repo ? 'https://api.github.com/rate_limit' : $repo->api_url();
+		$response = $this->client->get( $url, $headers, array( 'redirection' => 0 ) );
+
+		if ( 401 === $response->status ) {
+			throw new HttpException( 'GitHub rejected the token (HTTP 401); it may be expired, revoked or mistyped.' );
+		}
+		if ( null !== $repo && 404 === $response->status ) {
+			throw new HttpException( sprintf( 'The token is valid, but has no access to %s.', $repo->full_name() ) );
+		}
+		if ( 200 !== $response->status ) {
+			throw new HttpException( sprintf( 'Unexpected response from GitHub: HTTP %d.', $response->status ) );
+		}
+
+		$remaining = $response->header( 'x-ratelimit-remaining' );
+		$limit     = $response->header( 'x-ratelimit-limit' );
+		$rate      = '' !== $remaining && '' !== $limit ? sprintf( ' %s of %s API requests left this hour.', $remaining, $limit ) : '';
+
+		return null === $repo
+			? 'The token works.' . $rate
+			: sprintf( 'The token works and can read %s.', $repo->full_name() ) . $rate;
 	}
 
 	/**
@@ -166,6 +274,7 @@ class GitHubProvider implements ProviderInterface {
 			$entry['checked_at']  = $now;
 			$entry['error']       = '';
 			$this->cache->set( $repo, $entry );
+			$this->log?->debug( $repo->full_name(), 'Checked GitHub: no changes.' );
 			return $entry['releases'];
 		}
 
@@ -209,6 +318,7 @@ class GitHubProvider implements ProviderInterface {
 				'error'       => '',
 			)
 		);
+		$this->log?->info( $repo->full_name(), sprintf( 'Checked GitHub: %d release(s).', count( $releases ) ) );
 		return $releases;
 	}
 
@@ -233,6 +343,7 @@ class GitHubProvider implements ProviderInterface {
 		$entry['checked_at']  = $now;
 		$entry['error']       = $message;
 		$this->cache->set( $repo, $entry );
+		$this->log?->error( $repo->full_name(), $message );
 
 		return $entry['releases'];
 	}

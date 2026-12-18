@@ -25,3 +25,7 @@ $wpdb->query(
 
 // Encrypted GitHub tokens.
 delete_option( 'repoupdater_tokens' );
+
+// Settings and activity log.
+delete_option( 'repoupdater_settings' );
+delete_option( 'repoupdater_log' );

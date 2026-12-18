@@ -41,4 +41,9 @@ if ( ! is_readable( $repoupdater_autoload ) ) {
 require_once $repoupdater_autoload;
 unset( $repoupdater_autoload );
 
+// Dependencies prefixed by Strauss (Parsedown), see composer.json.
+if ( is_readable( __DIR__ . '/vendor-prefixed/autoload.php' ) ) {
+	require_once __DIR__ . '/vendor-prefixed/autoload.php';
+}
+
 \RepoUpdater\Plugin::instance()->boot();

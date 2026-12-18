@@ -9,16 +9,23 @@ declare(strict_types=1);
 
 namespace RepoUpdater;
 
+use RepoUpdater\Admin\ListBadges;
+use RepoUpdater\Admin\Notices;
+use RepoUpdater\Admin\SettingsPage;
 use RepoUpdater\Filesystem\WpFilesystem;
 use RepoUpdater\GitHub\GitHubProvider;
 use RepoUpdater\GitHub\ReleaseSelector;
 use RepoUpdater\Http\Client;
 use RepoUpdater\Package\PackageRegistry;
+use RepoUpdater\Storage\Log;
 use RepoUpdater\Storage\ReleaseCache;
+use RepoUpdater\Storage\Settings;
 use RepoUpdater\Storage\TokenVault;
 use RepoUpdater\Updater\Downloader;
+use RepoUpdater\Updater\InfoProvider;
 use RepoUpdater\Updater\SourceFixer;
 use RepoUpdater\Updater\UpdateChecker;
+use RepoUpdater\Updater\UpdateListener;
 
 /**
  * Central entry point: registers all hooks.
@@ -67,14 +74,26 @@ final class Plugin {
 
 		add_action( 'init', array( $this, 'load_textdomain' ) );
 
+		$settings = new Settings();
+		$log      = new Log( $settings );
 		$client   = new Client();
 		$registry = new PackageRegistry();
-		$provider = new GitHubProvider( $client, new ReleaseCache(), new ReleaseSelector(), $this->tokens() );
+		$provider = new GitHubProvider( $client, new ReleaseCache(), new ReleaseSelector(), $this->tokens(), $log );
 
+		// The configured TTL is the default; later filters can still change it.
+		add_filter( 'repoupdater/cache_ttl', array( $settings, 'cache_ttl' ), 5, 0 );
 		add_filter( 'extra_plugin_headers', array( $registry, 'add_extra_headers' ) );
+
 		( new UpdateChecker( $registry, $provider ) )->register();
-		( new Downloader( $registry, $provider, $client ) )->register();
-		( new SourceFixer( $registry, new WpFilesystem() ) )->register();
+		( new InfoProvider( $registry, $provider ) )->register();
+		( new Downloader( $registry, $provider, $client, null, $log ) )->register();
+		( new SourceFixer( $registry, new WpFilesystem(), $log ) )->register();
+		( new UpdateListener( $registry, $log ) )->register();
+
+		if ( is_admin() ) {
+			( new SettingsPage( $registry, $provider, $this->tokens(), $log, new Notices() ) )->register();
+			( new ListBadges( $registry ) )->register();
+		}
 
 		if ( is_multisite() ) {
 			add_action( 'admin_notices', array( $this, 'render_multisite_notice' ) );

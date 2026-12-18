@@ -182,6 +182,24 @@ final class TokenVaultTest extends TestCase {
 		$this->assertSame( array( 'acme/my-plugin' ), $this->vault()->database_scopes() );
 	}
 
+	public function test_scope_for_and_constant_scopes(): void {
+		$this->constants['REPOUPDATER_GITHUB_TOKEN'] = 'global';
+		$this->constants['REPOUPDATER_TOKENS']       = array(
+			'Acme'     => 'owner',
+			'bad/x/y'  => 'ignored',
+			'acme/bad' => "invalid\ntoken",
+		);
+		$this->vault()->set( 'acme/my-plugin', 'repo' );
+
+		$this->assertSame( 'acme/my-plugin', $this->vault()->scope_for( self::repo() ) );
+		$this->assertSame( 'acme', $this->vault()->scope_for( self::repo( 'acme/other' ) ) );
+		$this->assertSame( '', $this->vault()->scope_for( self::repo( 'x/y' ) ) );
+		$this->assertSame( array( '', 'acme' ), $this->vault()->constant_scopes() );
+
+		unset( $this->constants['REPOUPDATER_GITHUB_TOKEN'] );
+		$this->assertNull( $this->vault()->scope_for( self::repo( 'x/y' ) ) );
+	}
+
 	public function test_delete(): void {
 		$vault = $this->vault();
 		$vault->set( 'acme', 'a' );

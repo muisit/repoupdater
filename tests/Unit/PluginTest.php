@@ -22,6 +22,28 @@ final class PluginTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Plugin::reset_for_tests();
+		Functions\when( 'is_admin' )->justReturn( false );
+		Functions\when( 'plugin_basename' )->justReturn( 'repoupdater/repoupdater.php' );
+	}
+
+	public function test_admin_screens_only_in_admin(): void {
+		Functions\when( 'is_multisite' )->justReturn( false );
+		Plugin::instance()->boot();
+
+		$this->assertFalse( has_action( 'admin_menu' ) );
+		$this->assertNotFalse( has_filter( 'update_plugins_github.com' ) );
+		$this->assertNotFalse( has_filter( 'upgrader_pre_download' ) );
+		$this->assertNotFalse( has_filter( 'plugins_api' ) );
+	}
+
+	public function test_admin_screens_in_admin(): void {
+		Functions\when( 'is_multisite' )->justReturn( false );
+		Functions\when( 'is_admin' )->justReturn( true );
+		Plugin::instance()->boot();
+
+		$this->assertNotFalse( has_action( 'admin_menu' ) );
+		$this->assertNotFalse( has_action( 'admin_post_repoupdater_save_token' ) );
+		$this->assertNotFalse( has_filter( 'plugin_row_meta' ) );
 	}
 
 	public function test_instance_is_shared(): void {

@@ -14,6 +14,7 @@ use RepoUpdater\Http\Client;
 use RepoUpdater\Http\HttpException;
 use RepoUpdater\Package\PackageRegistry;
 use RepoUpdater\Package\RepoUrl;
+use RepoUpdater\Storage\Log;
 
 /**
  * Hooks upgrader_pre_download for managed packages.
@@ -52,12 +53,14 @@ class Downloader {
 	 * @param GitHubProvider                $provider Supplies API headers (with token).
 	 * @param Client                        $client   HTTP client.
 	 * @param callable(string): string|null $tempfile Temp file factory; defaults to wp_tempnam().
+	 * @param Log|null                      $log      Activity log.
 	 */
 	public function __construct(
 		private readonly PackageRegistry $registry,
 		private readonly GitHubProvider $provider,
 		private readonly Client $client,
-		?callable $tempfile = null
+		?callable $tempfile = null,
+		private readonly ?Log $log = null
 	) {
 		$this->tempfile = $tempfile ?? static fn( string $name ): string => wp_tempnam( $name );
 	}
@@ -97,8 +100,11 @@ class Downloader {
 		}
 
 		try {
-			return $this->download( $repo, $package );
+			$file = $this->download( $repo, $package );
+			$this->log?->debug( $repo->full_name(), 'Downloaded release asset ' . basename( $package ) . '.' );
+			return $file;
 		} catch ( HttpException $e ) {
+			$this->log?->error( $repo->full_name(), 'Download failed: ' . $e->getMessage() );
 			return new \WP_Error( 'repoupdater_download_failed', esc_html( $e->getMessage() ) );
 		}
 	}

@@ -242,6 +242,59 @@ final class GitHubProviderTest extends TestCase {
 		$this->assertSame( 'https://api.github.com/repos/acme/my-plugin/releases/assets/30', $this->provider->package_url( self::package(), $release ) );
 	}
 
+	public function test_cache_only_reads_do_not_call_github(): void {
+		$this->assertNull( $this->provider->cached_release( self::package() ) );
+		$this->assertNull( $this->provider->status( $this->repo ) );
+		$this->assertCount( 0, $this->client->requests );
+
+		$this->client->queue[] = $this->ok();
+		$this->provider->releases( $this->repo );
+
+		$this->assertSame( '1.2.0', $this->provider->cached_release( self::package() )?->version );
+		$this->assertSame( '', $this->provider->status( $this->repo )['error'] ?? null );
+		$this->assertCount( 1, $this->client->requests );
+	}
+
+	public function test_recent_releases_newest_first(): void {
+		$this->client->queue[] = $this->ok();
+
+		$versions = array_map( static fn( $r ) => $r->version, $this->provider->recent_releases( self::package( array( 'Update Channel' => 'beta' ) ) ) );
+
+		$this->assertSame( array( '2.0.0-beta.1', '1.2.0', '1.1.0' ), $versions );
+	}
+
+	public function test_token_test_messages(): void {
+		$this->client->queue[] = new Response(
+			200,
+			'{}',
+			array(
+				'x-ratelimit-remaining' => '4999',
+				'x-ratelimit-limit'     => '5000',
+			)
+		);
+		$this->assertSame( 'The token works. 4999 of 5000 API requests left this hour.', $this->provider->test_token( 'ghp_x' ) );
+		$this->assertSame( 'https://api.github.com/rate_limit', $this->client->requests[0]['url'] );
+		$this->assertSame( 'Bearer ghp_x', $this->client->requests[0]['headers']['Authorization'] );
+
+		$this->client->queue[] = new Response( 200, '{}' );
+		$this->assertSame( 'The token works and can read acme/my-plugin.', $this->provider->test_token( 'ghp_x', $this->repo ) );
+		$this->assertSame( 'https://api.github.com/repos/acme/my-plugin', $this->client->requests[1]['url'] );
+	}
+
+	public function test_token_test_failures(): void {
+		$this->client->queue[] = new Response( 401, '{}' );
+		try {
+			$this->provider->test_token( 'bad' );
+			$this->fail( 'expected exception' );
+		} catch ( HttpException $e ) {
+			$this->assertStringContainsString( 'rejected', $e->getMessage() );
+		}
+
+		$this->client->queue[] = new Response( 404, '{}' );
+		$this->expectExceptionMessage( 'no access to acme/my-plugin' );
+		$this->provider->test_token( 'ghp_x', $this->repo );
+	}
+
 	public function test_normalize_skips_malformed_items(): void {
 		$releases = GitHubProvider::normalize_releases(
 			array(

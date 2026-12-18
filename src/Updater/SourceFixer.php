@@ -12,6 +12,7 @@ namespace RepoUpdater\Updater;
 use RepoUpdater\Filesystem\Filesystem;
 use RepoUpdater\Package\Package;
 use RepoUpdater\Package\PackageRegistry;
+use RepoUpdater\Storage\Log;
 
 /**
  * Hooks upgrader_source_selection: renames the unpacked folder to the plugin's slug and validates it.
@@ -23,10 +24,12 @@ class SourceFixer {
 	 *
 	 * @param PackageRegistry $registry   Managed packages.
 	 * @param Filesystem      $filesystem Filesystem used by the upgrader.
+	 * @param Log|null        $log        Activity log.
 	 */
 	public function __construct(
 		private readonly PackageRegistry $registry,
-		private readonly Filesystem $filesystem
+		private readonly Filesystem $filesystem,
+		private readonly ?Log $log = null
 	) {
 	}
 
@@ -65,6 +68,7 @@ class SourceFixer {
 			// SourceException for a bad zip layout; a plain RuntimeException when $wp_filesystem is missing.
 			// The upgrader prints WP_Error messages without escaping, and they can contain names from the zip.
 			$code = $e instanceof SourceException ? 'repoupdater_invalid_package' : 'repoupdater_fs_error';
+			$this->log?->error( $package->repo->full_name(), 'Installation failed: ' . $e->getMessage() );
 			return new \WP_Error( $code, esc_html( $e->getMessage() ) );
 		}
 

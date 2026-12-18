@@ -114,7 +114,7 @@ Ontbreekt die, dan lezen we de headers `Requires at least`, `Requires PHP` en `T
   - Bij een plugin moet het hoofdbestand bestaan. Bij een thema moet `style.css` bestaan.
   - Het `Version:` in de nieuwe bestanden moet gelijk zijn aan de releaseversie. Wijkt dat af, dan geven we een waarschuwing, geen fout.
 - **Integriteit:** staat er een `sha256` in `info.json` of is er een asset `<zip>.sha256`, dan verifiëren we die. Bij een mismatch breken we de installatie af.
-- **Na de update:** de cache van dat item leegmaken en de hook `repoupdater/updated` afvuren.
+- **Na de update:** de update in het log zetten en de hook `repoupdater/updated` afvuren. De releasecache blijft staan: die is na een update nog steeds juist, en leegmaken zou alleen een extra request (zonder ETag) kosten.
 
 ---
 
