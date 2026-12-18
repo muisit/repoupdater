@@ -1,48 +1,36 @@
-# WordPress - ignore core, configuration, examples, uploads and logs.
-# https://github.com/github/gitignore/blob/main/WordPress.gitignore
+# Dependencies (installed with composer install / npm install)
+/vendor/
+/node_modules/
 
-# Core
-#
-# Note: if you want to stage/commit WP core files
-# you can delete this whole section/until Configuration.
-/wp-admin/
-/wp-content/index.php
-/wp-content/languages
-/wp-content/plugins/index.php
-/wp-content/themes/index.php
-/wp-includes/
-/index.php
-/license.txt
-/readme.html
-/wp-*.php
-/xmlrpc.php
+# Build output (release zip, see PLAN.md phase 5)
+/build/
+/dist/
+*.zip
 
-# Configuration
-wp-config.php
+# Tool caches
+/.phpunit.cache/
+/.phpunit.result.cache
+/.phpcs-cache
+/.phpstan-cache/
 
-# Example themes
-/wp-content/themes/twenty*/
+# Local overrides of the committed *.dist configs
+/phpcs.xml
+/phpstan.neon
+/phpunit.xml
+/.wp-env.override.json
 
-# Example plugin
-/wp-content/plugins/hello.php
+# Secrets and local environment
+.env
+.env.*
+auth.json
 
-# Uploads
-/wp-content/uploads/
-
-# Log files
+# Logs
 *.log
 
-# htaccess
-/.htaccess
-
-# All plugins
-#
-# Note: If you wish to whitelist plugins,
-# uncomment the next line
-#/wp-content/plugins
-
-# All themes
-#
-# Note: If you wish to whitelist themes,
-# uncomment the next line
-#/wp-content/themes
+# Editors and OS
+/.idea/
+/.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db

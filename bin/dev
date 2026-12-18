@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Runs the PHP tooling in Docker, so the local PHP install does not matter.
+#
+#   bin/dev composer <args>   composer (composer:2 image, has git/unzip)
+#   bin/dev lint|analyse|test|check
+#                             run the checks on PHP 8.1 (the minimum version)
+#   bin/dev php <args>        any php command on PHP 8.1
+#
+# PHP_IMAGE=php:8.4-cli bin/dev test   runs the checks on another PHP version.
+#
+# /tmp in the containers is a named Docker volume (repoupdater-dev-tmp), so the
+# Composer, PHPCS and PHPStan caches survive between runs.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+php_image="${PHP_IMAGE:-php:8.1-cli}"
+tty_flag=""
+[ -t 1 ] && tty_flag="-t"
+
+run() {
+	local image="$1"
+	shift
+	docker run --rm -i $tty_flag \
+		-u "$(id -u):$(id -g)" \
+		-e COMPOSER_HOME=/tmp/composer \
+		-v repoupdater-dev-tmp:/tmp \
+		-v "$root":/app -w /app \
+		"$image" "$@"
+}
+
+cmd="${1:-check}"
+shift || true
+
+case "$cmd" in
+	composer) run composer:2 composer "$@" ;;
+	php) run "$php_image" php "$@" ;;
+	lint) run "$php_image" vendor/bin/phpcs --cache=/tmp/phpcs.cache "$@" ;;
+	lint:fix) run "$php_image" vendor/bin/phpcbf "$@" ;;
+	analyse) run "$php_image" php -d memory_limit=1G vendor/bin/phpstan analyse "$@" ;;
+	test) run "$php_image" vendor/bin/phpunit "$@" ;;
+	check)
+		"$0" lint
+		"$0" analyse
+		"$0" test
+		;;
+	*)
+		echo "Unknown command: $cmd" >&2
+		exit 1
+		;;
+esac
