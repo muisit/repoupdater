@@ -85,7 +85,7 @@ class UpdateChecker {
 				'slug'         => $package->slug,
 				'version'      => $release->version,
 				'url'          => $package->repo->html_url(),
-				'package'      => $release->asset->download_url,
+				'package'      => $this->provider->package_url( $package, $release ),
 				'tested'       => $package->tested,
 				'requires'     => $package->requires,
 				'requires_php' => $package->requires_php,

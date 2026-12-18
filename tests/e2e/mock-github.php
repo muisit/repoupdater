@@ -1,7 +1,15 @@
 <?php
 /**
  * Plugin Name: RepoUpdater E2E GitHub mock
- * Description: Test-only must-use plugin. Answers GitHub requests for the fictional repository repoupdater-e2e/ru-test-plugin with local fixtures; all other requests pass through.
+ * Description: Test-only must-use plugin. Plays GitHub for the fictional owner "repoupdater-e2e"; all other requests pass through.
+ *
+ * Repositories:
+ * - repoupdater-e2e/ru-test-plugin     public
+ * - repoupdater-e2e/ru-private-plugin  private: needs "Authorization: Bearer e2e-secret-token"
+ *
+ * Like GitHub, an asset URL with Accept: application/octet-stream answers with a 302 to a
+ * signed URL on objects.githubusercontent.com. That host rejects requests that carry an
+ * Authorization header. Every request is logged in the option repoupdater_e2e_log.
  *
  * @package RepoUpdater
  */
@@ -10,51 +18,94 @@ declare(strict_types=1);
 
 // phpcs:disable WordPress.WP.AlternativeFunctions -- Test fixture, runs inside wp-env only.
 
+const REPOUPDATER_E2E_TOKEN   = 'e2e-secret-token';
+const REPOUPDATER_E2E_PRIVATE = array( 'ru-private-plugin' );
+
+/**
+ * Builds a WP_Http-style response array.
+ *
+ * @param int                   $code    Status.
+ * @param string                $body    Body.
+ * @param array<string, string> $headers Headers.
+ * @param array<string, mixed>  $args    Request args (for streaming).
+ * @return array<string, mixed>
+ */
+function repoupdater_e2e_response( int $code, string $body = '', array $headers = array(), array $args = array() ): array {
+	$filename = null;
+	if ( ! empty( $args['stream'] ) && ! empty( $args['filename'] ) ) {
+		file_put_contents( $args['filename'], $body );
+		$filename = $args['filename'];
+		$body     = '';
+	}
+	return array(
+		'headers'  => $headers,
+		'body'     => $body,
+		'response' => array(
+			'code'    => $code,
+			'message' => (string) get_status_header_desc( $code ),
+		),
+		'cookies'  => array(),
+		'filename' => $filename,
+	);
+}
+
 add_filter(
 	'pre_http_request',
 	static function ( $response, $args, $url ) {
-		$api      = 'https://api.github.com/repos/repoupdater-e2e/ru-test-plugin/releases';
-		$download = 'https://github.com/repoupdater-e2e/ru-test-plugin/releases/download/';
-		$build    = WP_CONTENT_DIR . '/repoupdater-e2e/build/';
+		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
 
-		if ( str_starts_with( $url, $api ) ) {
-			$releases = file_get_contents( $build . 'releases.json' );
-			return array(
-				'headers'  => array( 'etag' => '"e2e-' . md5( (string) $releases ) . '"' ),
-				'body'     => (string) $releases,
-				'response' => array(
-					'code'    => 200,
-					'message' => 'OK',
-				),
-				'cookies'  => array(),
-				'filename' => null,
-			);
+		$api_prefix = '/repos/repoupdater-e2e/';
+		$is_api     = 'api.github.com' === $host && str_starts_with( $path, $api_prefix );
+		$is_storage = 'objects.githubusercontent.com' === $host && str_starts_with( $path, '/e2e/' );
+		if ( ! $is_api && ! $is_storage ) {
+			return $response;
 		}
 
-		if ( str_starts_with( $url, $download ) ) {
-			$file = $build . basename( (string) wp_parse_url( $url, PHP_URL_PATH ) );
-			if ( ! is_readable( $file ) ) {
-				return new WP_Error( 'e2e_missing', 'E2E fixture missing: ' . $file );
+		$headers = array_change_key_case( (array) ( $args['headers'] ?? array() ), CASE_LOWER );
+		$auth    = isset( $headers['authorization'] ) ? (string) $headers['authorization'] : '';
+
+		$log   = (array) get_option( 'repoupdater_e2e_log', array() );
+		$log[] = array(
+			'host' => $host,
+			'path' => $path,
+			'auth' => '' !== $auth,
+		);
+		update_option( 'repoupdater_e2e_log', $log, false );
+
+		$build = WP_CONTENT_DIR . '/repoupdater-e2e/build/';
+
+		if ( $is_storage ) {
+			if ( '' !== $auth ) {
+				return repoupdater_e2e_response( 400, '<Error>Only one auth mechanism allowed; Authorization header leaked</Error>' );
 			}
-			if ( ! empty( $args['stream'] ) && ! empty( $args['filename'] ) ) {
-				copy( $file, $args['filename'] );
-				$body = '';
-			} else {
-				$body = (string) file_get_contents( $file );
-			}
-			return array(
-				'headers'  => array( 'content-type' => 'application/zip' ),
-				'body'     => $body,
-				'response' => array(
-					'code'    => 200,
-					'message' => 'OK',
-				),
-				'cookies'  => array(),
-				'filename' => $args['filename'] ?? null,
-			);
+			$file = $build . basename( $path );
+			return is_readable( $file )
+				? repoupdater_e2e_response( 200, (string) file_get_contents( $file ), array( 'content-type' => 'application/octet-stream' ), $args )
+				: repoupdater_e2e_response( 404, 'missing fixture' );
 		}
 
-		return $response;
+		// api.github.com/repos/repoupdater-e2e/<repo>/...
+		$rest = explode( '/', substr( $path, strlen( $api_prefix ) ) );
+		$repo = $rest[0];
+		if ( in_array( $repo, REPOUPDATER_E2E_PRIVATE, true ) && 'Bearer ' . REPOUPDATER_E2E_TOKEN !== $auth ) {
+			return repoupdater_e2e_response( 404, '{"message":"Not Found"}' );
+		}
+
+		if ( array( $repo, 'releases' ) === $rest ) {
+			$json = (string) file_get_contents( $build . $repo . '-releases.json' );
+			return repoupdater_e2e_response( 200, $json, array( 'etag' => '"' . md5( $json ) . '"' ) );
+		}
+
+		if ( 4 === count( $rest ) && 'releases' === $rest[1] && 'assets' === $rest[2] ) {
+			if ( 'application/octet-stream' !== ( $headers['accept'] ?? '' ) ) {
+				return repoupdater_e2e_response( 200, '{"id":' . (int) $rest[3] . ',"note":"asset metadata, not the file"}' );
+			}
+			$signed = 'https://objects.githubusercontent.com/e2e/' . rawurlencode( $repo ) . '/' . (int) $rest[3] . '/' . rawurlencode( $repo ) . '.zip?X-Amz-Signature=e2e';
+			return repoupdater_e2e_response( 302, '', array( 'location' => $signed ) );
+		}
+
+		return repoupdater_e2e_response( 404, '{"message":"Not Found"}' );
 	},
 	10,
 	3

@@ -15,6 +15,8 @@ use RepoUpdater\GitHub\ReleaseSelector;
 use RepoUpdater\Http\Client;
 use RepoUpdater\Package\PackageRegistry;
 use RepoUpdater\Storage\ReleaseCache;
+use RepoUpdater\Storage\TokenVault;
+use RepoUpdater\Updater\Downloader;
 use RepoUpdater\Updater\SourceFixer;
 use RepoUpdater\Updater\UpdateChecker;
 
@@ -38,6 +40,13 @@ final class Plugin {
 	private bool $booted = false;
 
 	/**
+	 * GitHub token store.
+	 *
+	 * @var TokenVault|null
+	 */
+	private ?TokenVault $tokens = null;
+
+	/**
 	 * Returns the shared instance.
 	 */
 	public static function instance(): self {
@@ -58,17 +67,29 @@ final class Plugin {
 
 		add_action( 'init', array( $this, 'load_textdomain' ) );
 
+		$client   = new Client();
 		$registry = new PackageRegistry();
-		$provider = new GitHubProvider( new Client(), new ReleaseCache(), new ReleaseSelector() );
+		$provider = new GitHubProvider( $client, new ReleaseCache(), new ReleaseSelector(), $this->tokens() );
 
 		add_filter( 'extra_plugin_headers', array( $registry, 'add_extra_headers' ) );
 		( new UpdateChecker( $registry, $provider ) )->register();
+		( new Downloader( $registry, $provider, $client ) )->register();
 		( new SourceFixer( $registry, new WpFilesystem() ) )->register();
 
 		if ( is_multisite() ) {
 			add_action( 'admin_notices', array( $this, 'render_multisite_notice' ) );
 			add_action( 'network_admin_notices', array( $this, 'render_multisite_notice' ) );
 		}
+	}
+
+	/**
+	 * Returns the token store.
+	 */
+	public function tokens(): TokenVault {
+		if ( null === $this->tokens ) {
+			$this->tokens = new TokenVault();
+		}
+		return $this->tokens;
 	}
 
 	/**

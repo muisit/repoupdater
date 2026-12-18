@@ -22,3 +22,6 @@ $wpdb->query(
 		$wpdb->esc_like( '_transient_timeout_repoupdater_' ) . '%'
 	)
 );
+
+// Encrypted GitHub tokens.
+delete_option( 'repoupdater_tokens' );

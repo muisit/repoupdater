@@ -43,6 +43,10 @@ final class UpdateCheckerTest extends TestCase {
 				}
 				return $this->release;
 			}
+
+			public function package_url( Package $package, Release $release ): string {
+				return $release->asset->api_url;
+			}
 		};
 	}
 
@@ -67,7 +71,7 @@ final class UpdateCheckerTest extends TestCase {
 		$this->assertSame( 'my-plugin', $update['slug'] );
 		$this->assertSame( '1.2.0', $update['version'] );
 		$this->assertSame( 'https://github.com/acme/my-plugin', $update['url'] );
-		$this->assertSame( 'https://github.com/acme/my-plugin/releases/download/v1.2.0/my-plugin.zip', $update['package'] );
+		$this->assertSame( 'https://api.github.com/repos/acme/my-plugin/releases/assets/30', $update['package'] );
 		$this->assertSame( '7.2', $update['tested'] );
 		$this->assertSame( '6.1', $update['requires'] );
 		$this->assertSame( '8.1', $update['requires_php'] );

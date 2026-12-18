@@ -90,14 +90,16 @@ Ontbreekt die, dan lezen we de headers `Requires at least`, `Requires PHP` en `T
 
 - Er is één token voor github.com, met optioneel een token per owner of per repo dat het algemene token overschrijft.
   - Een *fine-grained personal access token* met **Contents: read-only** is voldoende.
-- Tokens kunnen op twee plekken staan. De eerste die gevonden wordt, wint:
-  1. een constante in `wp-config.php`: `define('REPOUPDATER_GITHUB_TOKEN', '…');`. Per repo kan dat ook met `REPOUPDATER_TOKENS` als array van `owner/repo` → token.
-  2. de database, versleuteld met `sodium_crypto_secretbox`. De sleutel komt uit de constante `REPOUPDATER_KEY` of wordt afgeleid van `AUTH_KEY` en `SECURE_AUTH_SALT`.
+- Tokens kunnen op twee plekken staan:
+  1. een constante in `wp-config.php`: `define('REPOUPDATER_GITHUB_TOKEN', '…');`. Per owner of repo kan dat ook met `REPOUPDATER_TOKENS` als array van `owner` of `owner/repo` → token.
+  2. de database (option `repoupdater_tokens`, niet autoloaded), versleuteld met XChaCha20-Poly1305 (sodium AEAD) met de scope als *associated data*, zodat een versleuteld token niet naar een andere repo verplaatst kan worden. De sleutel komt uit de constante `REPOUPDATER_KEY` of wordt afgeleid van `AUTH_KEY` en `SECURE_AUTH_SALT`. Veranderen die salts, dan is het token onleesbaar en moet het opnieuw worden ingevoerd.
+- Volgorde: de meest specifieke scope wint (`owner/repo`, dan `owner`, dan algemeen). Binnen één scope gaat de constante vóór de database.
 - In de UI zijn tokens alleen te schrijven: er wordt "ingesteld ✓" getoond, nooit de waarde zelf.
 - **Download met auth:** in `upgrader_pre_download` doen we de download zelf:
   1. `GET https://api.github.com/repos/{o}/{r}/releases/assets/{id}` met `Accept: application/octet-stream` en `Authorization: Bearer …`, **zonder automatisch redirects te volgen**.
   2. De 302 naar `objects.githubusercontent.com` volgen we **zonder** `Authorization`-header.
   3. De download gaat naar een tijdelijk bestand via `wp_tempnam()`, en dat pad geven we terug aan de upgrader.
+  - Elke redirect volgen we zelf (maximaal 5, alleen HTTPS). Per stap geldt: alleen een request naar exact `api.github.com` krijgt het token.
 - Voor publieke repos zonder token werkt dezelfde route, maar dan zonder header. De limiet is dan 60 requests per uur.
 
 ---

@@ -25,4 +25,12 @@ interface ProviderInterface {
 	 * @param bool    $force   Bypass the freshness of the cache.
 	 */
 	public function latest_release( Package $package, bool $force = false ): ?Release;
+
+	/**
+	 * Returns the URL WordPress should treat as the package to download.
+	 *
+	 * @param Package $package The package.
+	 * @param Release $release The release.
+	 */
+	public function package_url( Package $package, Release $release ): string;
 }

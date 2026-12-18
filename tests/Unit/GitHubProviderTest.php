@@ -16,6 +16,7 @@ use RepoUpdater\GitHub\ReleaseSelector;
 use RepoUpdater\Http\HttpException;
 use RepoUpdater\Http\Response;
 use RepoUpdater\Package\RepoUrl;
+use RepoUpdater\Storage\TokenVault;
 use RepoUpdater\Tests\Unit\Fakes\FakeClient;
 use RepoUpdater\Tests\Unit\Fakes\InMemoryReleaseCache;
 
@@ -31,12 +32,18 @@ final class GitHubProviderTest extends TestCase {
 	private GitHubProvider $provider;
 	private RepoUrl $repo;
 
+	/** @var array<string, mixed> */
+	private array $constants = array();
+
 	protected function setUp(): void {
 		parent::setUp();
-		$this->client   = new FakeClient();
-		$this->cache    = new InMemoryReleaseCache();
-		$this->provider = new GitHubProvider( $this->client, $this->cache, new ReleaseSelector() );
-		$this->repo     = self::package()->repo;
+		$this->client    = new FakeClient();
+		$this->cache     = new InMemoryReleaseCache();
+		$this->constants = array();
+		$tokens          = new TokenVault( fn( string $name ): mixed => $this->constants[ $name ] ?? null );
+		$this->provider  = new GitHubProvider( $this->client, $this->cache, new ReleaseSelector(), $tokens );
+		$this->repo      = self::package()->repo;
+		\Brain\Monkey\Functions\when( 'get_option' )->justReturn( array() );
 	}
 
 	private static function fixture(): string {
@@ -189,6 +196,50 @@ final class GitHubProviderTest extends TestCase {
 		$this->provider->releases( $this->repo );
 
 		$this->assertEqualsWithDelta( time() + 600, $this->cache->get( $this->repo )['fresh_until'] ?? 0, 2 );
+	}
+
+	public function test_anonymous_requests_have_no_authorization_header(): void {
+		$this->client->queue[] = $this->ok();
+
+		$this->provider->releases( $this->repo );
+
+		$this->assertArrayNotHasKey( 'Authorization', $this->client->requests[0]['headers'] );
+	}
+
+	public function test_token_is_sent_to_the_api(): void {
+		$this->constants['REPOUPDATER_TOKENS'] = array( 'acme/my-plugin' => 'github_pat_secret' );
+		$this->client->queue[]                 = $this->ok();
+
+		$this->provider->releases( $this->repo );
+
+		$this->assertSame( 'Bearer github_pat_secret', $this->client->requests[0]['headers']['Authorization'] );
+		$this->assertStringStartsWith( 'https://api.github.com/', $this->client->requests[0]['url'] );
+	}
+
+	public function test_unauthorized_token_error(): void {
+		$this->constants['REPOUPDATER_GITHUB_TOKEN'] = 'expired';
+		$this->client->queue[]                       = new Response( 401, '{"message":"Bad credentials"}' );
+
+		$this->provider->releases( $this->repo );
+
+		$this->assertStringContainsString( 'rejected the token', $this->provider->last_error( $this->repo ) );
+	}
+
+	public function test_not_found_with_token_mentions_access(): void {
+		$this->constants['REPOUPDATER_GITHUB_TOKEN'] = 'ghp_x';
+		$this->client->queue[]                       = new Response( 404, '{"message":"Not Found"}' );
+
+		$this->provider->releases( $this->repo );
+
+		$this->assertStringContainsString( 'token has no access', $this->provider->last_error( $this->repo ) );
+	}
+
+	public function test_package_url_is_the_api_asset_url(): void {
+		$this->client->queue[] = $this->ok();
+		$release               = $this->provider->latest_release( self::package() );
+		$this->assertNotNull( $release );
+
+		$this->assertSame( 'https://api.github.com/repos/acme/my-plugin/releases/assets/30', $this->provider->package_url( self::package(), $release ) );
 	}
 
 	public function test_normalize_skips_malformed_items(): void {

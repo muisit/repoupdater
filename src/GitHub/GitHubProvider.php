@@ -15,6 +15,7 @@ use RepoUpdater\Http\Response;
 use RepoUpdater\Package\Package;
 use RepoUpdater\Package\RepoUrl;
 use RepoUpdater\Storage\ReleaseCache;
+use RepoUpdater\Storage\TokenVault;
 
 /**
  * GitHub update source with caching, conditional requests and rate-limit handling.
@@ -41,12 +42,48 @@ class GitHubProvider implements ProviderInterface {
 	 * @param Client          $client   HTTP client.
 	 * @param ReleaseCache    $cache    Release cache.
 	 * @param ReleaseSelector $selector Release selection logic.
+	 * @param TokenVault      $tokens   GitHub tokens.
 	 */
 	public function __construct(
 		private readonly Client $client,
 		private readonly ReleaseCache $cache,
-		private readonly ReleaseSelector $selector
+		private readonly ReleaseSelector $selector,
+		private readonly TokenVault $tokens
 	) {
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Always the REST API asset URL: it works for public and private repositories and is
+	 * downloaded by Downloader, which handles the token and the redirect to GitHub's storage.
+	 *
+	 * @param Package $package The package.
+	 * @param Release $release The release.
+	 */
+	public function package_url( Package $package, Release $release ): string {
+		return '' !== $release->asset->api_url ? $release->asset->api_url : $release->asset->download_url;
+	}
+
+	/**
+	 * Headers for GitHub REST API requests, with the token when one is configured.
+	 *
+	 * Only use these for requests to https://api.github.com.
+	 *
+	 * @param RepoUrl $repo   Repository.
+	 * @param string  $accept Accept header.
+	 * @return array<string, string>
+	 */
+	public function api_headers( RepoUrl $repo, string $accept = 'application/vnd.github+json' ): array {
+		$headers = array(
+			'Accept'               => $accept,
+			'X-GitHub-Api-Version' => '2022-11-28',
+		);
+		$token   = $this->tokens->token_for( $repo );
+		if ( null !== $token ) {
+			$headers['Authorization'] = 'Bearer ' . $token;
+		}
+		return $headers;
 	}
 
 	/**
@@ -90,10 +127,7 @@ class GitHubProvider implements ProviderInterface {
 			return null === $entry ? array() : $entry['releases'];
 		}
 
-		$headers = array(
-			'Accept'               => 'application/vnd.github+json',
-			'X-GitHub-Api-Version' => '2022-11-28',
-		);
+		$headers = $this->api_headers( $repo );
 		if ( null !== $entry && '' !== $entry['etag'] ) {
 			$headers['If-None-Match'] = $entry['etag'];
 		}
@@ -143,8 +177,16 @@ class GitHubProvider implements ProviderInterface {
 			}
 		}
 
+		if ( 401 === $response->status ) {
+			throw new HttpException( 'GitHub rejected the token (HTTP 401); it may be expired or revoked.' );
+		}
+
 		if ( 404 === $response->status ) {
-			throw new HttpException( 'Repository not found, or it is private and needs a token.' );
+			throw new HttpException(
+				null === $this->tokens->token_for( $repo )
+					? 'Repository not found, or it is private and needs a token.'
+					: 'Repository not found, or the token has no access to it.'
+			);
 		}
 
 		if ( 200 !== $response->status ) {

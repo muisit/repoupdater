@@ -10,6 +10,41 @@ WordPress plugin to update your own plugins and themes from GitHub releases inst
 - PHP 8.1 or later
 - Single site; multisite is not supported
 
+## Usage
+
+Add an `Update URI` header to your plugin's main file, and attach the plugin zip to each
+GitHub release (tag `v1.2.3` or `1.2.3`):
+
+```php
+/**
+ * Plugin Name: My Plugin
+ * Version:     1.2.3
+ * Update URI:  https://github.com/acme/my-plugin
+ */
+```
+
+Optional headers: `Release Asset: my-plugin-*.zip` (which asset to install; default
+`my-plugin.zip` or the only zip) and `Update Channel: beta` (also offer pre-releases).
+
+### Private repositories
+
+Create a fine-grained personal access token with **Contents: read-only** on the repositories,
+and add it to `wp-config.php`:
+
+```php
+// One token for all repositories on github.com:
+define( 'REPOUPDATER_GITHUB_TOKEN', 'github_pat_...' );
+
+// Or per owner / per repository (the most specific one wins):
+define( 'REPOUPDATER_TOKENS', array(
+	'acme'           => 'github_pat_...',
+	'acme/my-plugin' => 'github_pat_...',
+) );
+```
+
+The token is only ever sent to `api.github.com`, never to the storage host GitHub redirects
+downloads to. Storing tokens encrypted in the database from wp-admin comes in a later version.
+
 ## Development
 
 The PHP tooling runs in Docker, so your local PHP version and extensions do not matter.
