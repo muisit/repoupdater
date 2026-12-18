@@ -22,6 +22,21 @@
 		<exclude name="WordPress.Files.FileName"/>
 	</rule>
 
+	<!-- Hooks are named repoupdater/<name>, see PLAN.md §8. -->
+	<rule ref="WordPress.NamingConventions.ValidHookName">
+		<properties>
+			<property name="additionalWordDelimiters" value="/"/>
+		</properties>
+	</rule>
+
+	<!--
+	Exception messages are internal. They are escaped where they become output:
+	SourceFixer turns them into an escaped WP_Error, the admin UI escapes them when rendering.
+	-->
+	<rule ref="WordPress.Security.EscapeOutput.ExceptionNotEscaped">
+		<severity>0</severity>
+	</rule>
+
 	<rule ref="WordPress.WP.I18n">
 		<properties>
 			<property name="text_domain" type="array">

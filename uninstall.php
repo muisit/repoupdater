@@ -11,4 +11,14 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-// Options, transients and tokens are added in later phases; their cleanup goes here.
+global $wpdb;
+
+// Cached release data: transients named repoupdater_*. With an external object cache they expire on their own.
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-off cleanup of our own rows.
+$wpdb->query(
+	$wpdb->prepare(
+		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+		$wpdb->esc_like( '_transient_repoupdater_' ) . '%',
+		$wpdb->esc_like( '_transient_timeout_repoupdater_' ) . '%'
+	)
+);

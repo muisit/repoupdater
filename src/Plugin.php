@@ -9,6 +9,15 @@ declare(strict_types=1);
 
 namespace RepoUpdater;
 
+use RepoUpdater\Filesystem\WpFilesystem;
+use RepoUpdater\GitHub\GitHubProvider;
+use RepoUpdater\GitHub\ReleaseSelector;
+use RepoUpdater\Http\Client;
+use RepoUpdater\Package\PackageRegistry;
+use RepoUpdater\Storage\ReleaseCache;
+use RepoUpdater\Updater\SourceFixer;
+use RepoUpdater\Updater\UpdateChecker;
+
 /**
  * Central entry point: registers all hooks.
  */
@@ -48,6 +57,13 @@ final class Plugin {
 		$this->booted = true;
 
 		add_action( 'init', array( $this, 'load_textdomain' ) );
+
+		$registry = new PackageRegistry();
+		$provider = new GitHubProvider( new Client(), new ReleaseCache(), new ReleaseSelector() );
+
+		add_filter( 'extra_plugin_headers', array( $registry, 'add_extra_headers' ) );
+		( new UpdateChecker( $registry, $provider ) )->register();
+		( new SourceFixer( $registry, new WpFilesystem() ) )->register();
 
 		if ( is_multisite() ) {
 			add_action( 'admin_notices', array( $this, 'render_multisite_notice' ) );

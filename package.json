@@ -10,7 +10,8 @@
 		"env:start": "wp-env start",
 		"env:stop": "wp-env stop",
 		"env:destroy": "wp-env destroy",
-		"smoke": "bash bin/smoke-test.sh"
+		"smoke": "bash bin/smoke-test.sh",
+		"e2e": "bash bin/e2e-test.sh"
 	},
 	"devDependencies": {
 		"@wordpress/env": "^12.4.1"

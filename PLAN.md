@@ -160,6 +160,7 @@ Overige punten:
   - Daarnaast werken `wp plugin update` en `wp theme update` gewoon via de standaard-hooks.
 - **Hooks en filters voor ontwikkelaars:**
   - `repoupdater/release`: release-data aanpassen
+  - `repoupdater/cache_ttl`: hoe lang releasegegevens als vers gelden (standaard 6 uur)
   - `repoupdater/asset_pattern`
   - `repoupdater/http_args`
   - `repoupdater/updated`

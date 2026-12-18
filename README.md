@@ -30,5 +30,10 @@ With a local PHP 8.1+ (with the dom, mbstring and xml extensions) you can also u
 npm install
 npm run env:start   # WordPress 7.2 on http://localhost:8888 (admin / password)
 npm run smoke       # activate the plugin and fail on any notice in debug.log
+npm run e2e         # update a test plugin 1.0.0 → 1.1.0 through RepoUpdater
 npm run env:stop
 ```
+
+The E2E test does not call GitHub: the must-use plugin `tests/e2e/mock-github.php` answers
+requests for the fictional repository `repoupdater-e2e/ru-test-plugin` with fixtures that
+`tests/e2e/build-fixtures.py` builds. All other requests pass through unchanged.

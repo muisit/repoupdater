@@ -3,11 +3,17 @@
 	"core": "WordPress/WordPress#7.2",
 	"phpVersion": "8.1",
 	"testsEnvironment": false,
-	"plugins": [ "." ],
+	"plugins": [
+		"."
+	],
 	"config": {
 		"WP_DEBUG": true,
 		"WP_DEBUG_LOG": true,
 		"WP_DEBUG_DISPLAY": false,
 		"SCRIPT_DEBUG": true
+	},
+	"mappings": {
+		"wp-content/mu-plugins/repoupdater-e2e-mock.php": "./tests/e2e/mock-github.php",
+		"wp-content/repoupdater-e2e": "./tests/e2e"
 	}
 }
