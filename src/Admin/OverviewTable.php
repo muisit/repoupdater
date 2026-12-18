@@ -47,7 +47,7 @@ class OverviewTable extends \WP_List_Table {
 	 */
 	public function get_columns(): array {
 		return array(
-			'name'      => __( 'Plugin', 'repoupdater' ),
+			'name'      => __( 'Name', 'repoupdater' ),
 			'repo'      => __( 'Repository', 'repoupdater' ),
 			'installed' => __( 'Installed', 'repoupdater' ),
 			'latest'    => __( 'Latest release', 'repoupdater' ),
@@ -69,7 +69,7 @@ class OverviewTable extends \WP_List_Table {
 	 * Message when there are no managed plugins.
 	 */
 	public function no_items(): void {
-		echo esc_html__( 'No plugins have an Update URI that points to GitHub yet. Add "Update URI: https://github.com/owner/repo" to the header of a plugin\'s main file.', 'repoupdater' );
+		echo esc_html__( 'No plugins or themes have an Update URI that points to GitHub yet. Add "Update URI: https://github.com/owner/repo" to the header of a plugin\'s main file or a theme\'s style.css.', 'repoupdater' );
 	}
 
 	/**
@@ -82,7 +82,7 @@ class OverviewTable extends \WP_List_Table {
 			add_query_arg(
 				array(
 					'action'  => 'repoupdater_check',
-					'package' => rawurlencode( $item->id ),
+					'package' => rawurlencode( $item->key() ),
 				),
 				admin_url( 'admin-post.php' )
 			),
@@ -91,7 +91,8 @@ class OverviewTable extends \WP_List_Table {
 		$actions   = array(
 			'check' => sprintf( '<a href="%s">%s</a>', esc_url( $check_url ), esc_html__( 'Check now', 'repoupdater' ) ),
 		);
-		return sprintf( '<strong>%s</strong>', esc_html( $item->name ) ) . $this->row_actions( $actions );
+		$type      = $item->is_theme() ? __( 'Theme', 'repoupdater' ) : __( 'Plugin', 'repoupdater' );
+		return sprintf( '<strong>%1$s</strong> <span class="repoupdater-type">%2$s</span>', esc_html( $item->name ), esc_html( $type ) ) . $this->row_actions( $actions );
 	}
 
 	/**

@@ -83,6 +83,7 @@ final class Plugin {
 		// The configured TTL is the default; later filters can still change it.
 		add_filter( 'repoupdater/cache_ttl', array( $settings, 'cache_ttl' ), 5, 0 );
 		add_filter( 'extra_plugin_headers', array( $registry, 'add_extra_headers' ) );
+		add_filter( 'extra_theme_headers', array( $registry, 'add_extra_headers' ) );
 
 		( new UpdateChecker( $registry, $provider ) )->register();
 		( new InfoProvider( $registry, $provider ) )->register();

@@ -9,11 +9,12 @@ declare(strict_types=1);
 
 namespace RepoUpdater\Updater;
 
+use RepoUpdater\Package\Package;
 use RepoUpdater\Package\PackageRegistry;
 use RepoUpdater\Storage\Log;
 
 /**
- * Logs completed updates of managed plugins and fires repoupdater/updated.
+ * Logs completed updates of managed plugins and themes and fires repoupdater/updated.
  */
 class UpdateListener {
 
@@ -40,30 +41,39 @@ class UpdateListener {
 	 * Action callback.
 	 *
 	 * @param mixed $upgrader   The upgrader.
-	 * @param mixed $hook_extra Details: type, action, plugins.
+	 * @param mixed $hook_extra Details: type (plugin/theme), action, plugin(s) or theme(s).
 	 */
 	public function on_complete( $upgrader, $hook_extra ): void {
-		if ( ! is_array( $hook_extra ) || 'plugin' !== ( $hook_extra['type'] ?? '' ) || 'update' !== ( $hook_extra['action'] ?? '' ) ) {
+		if ( ! is_array( $hook_extra ) || 'update' !== ( $hook_extra['action'] ?? '' ) ) {
+			return;
+		}
+		$type = $hook_extra['type'] ?? '';
+		if ( Package::TYPE_PLUGIN !== $type && Package::TYPE_THEME !== $type ) {
 			return;
 		}
 
-		$plugins = isset( $hook_extra['plugins'] ) && is_array( $hook_extra['plugins'] ) ? $hook_extra['plugins'] : array();
-		if ( isset( $hook_extra['plugin'] ) && is_string( $hook_extra['plugin'] ) ) {
-			$plugins[] = $hook_extra['plugin'];
+		// "plugins" / "themes" for bulk updates, "plugin" / "theme" for single ones.
+		$ids = isset( $hook_extra[ $type . 's' ] ) && is_array( $hook_extra[ $type . 's' ] ) ? $hook_extra[ $type . 's' ] : array();
+		if ( isset( $hook_extra[ $type ] ) && is_string( $hook_extra[ $type ] ) ) {
+			$ids[] = $hook_extra[ $type ];
 		}
 
 		// Read the headers fresh: the files just changed.
-		wp_clean_plugins_cache( false );
+		if ( Package::TYPE_THEME === $type ) {
+			wp_clean_themes_cache( false );
+		} else {
+			wp_clean_plugins_cache( false );
+		}
 
-		foreach ( array_unique( $plugins ) as $plugin_file ) {
-			$package = is_string( $plugin_file ) ? $this->registry->plugin( $plugin_file ) : null;
+		foreach ( array_unique( $ids ) as $id ) {
+			$package = is_string( $id ) ? $this->registry->find( $type, $id ) : null;
 			if ( null === $package ) {
 				continue;
 			}
 			$this->log->info( $package->repo->full_name(), sprintf( 'Updated %s to version %s.', $package->name, $package->version ) );
 
 			/**
-			 * Fires after RepoUpdater-managed plugin was updated.
+			 * Fires after a RepoUpdater-managed plugin or theme was updated.
 			 *
 			 * @param \RepoUpdater\Package\Package $package The package, with its new version.
 			 */

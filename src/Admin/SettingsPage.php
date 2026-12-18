@@ -196,7 +196,7 @@ class SettingsPage {
 	 * Overview tab.
 	 */
 	private function render_overview(): void {
-		echo '<p>' . esc_html__( 'Plugins whose Update URI points to a GitHub repository. WordPress offers their updates on the normal Updates screen.', 'repoupdater' ) . '</p>';
+		echo '<p>' . esc_html__( 'Plugins and themes whose Update URI points to a GitHub repository. WordPress offers their updates on the normal Updates screen.', 'repoupdater' ) . '</p>';
 
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="repoupdater-actions">';
 		echo '<input type="hidden" name="action" value="repoupdater_check_all">';
@@ -204,7 +204,7 @@ class SettingsPage {
 		submit_button( __( 'Check all now', 'repoupdater' ), 'secondary', 'submit', false );
 		echo '</form>';
 
-		$table = new OverviewTable( $this->registry->plugins(), $this->provider );
+		$table = new OverviewTable( $this->registry->all(), $this->provider );
 		$table->prepare_items();
 		$table->display();
 	}
@@ -213,7 +213,7 @@ class SettingsPage {
 	 * Tokens tab.
 	 */
 	private function render_tokens(): void {
-		$packages = $this->registry->plugins();
+		$packages = $this->registry->all();
 		$constant = $this->tokens->constant_scopes();
 		$scopes   = array_values( array_unique( array_merge( $constant, $this->tokens->database_scopes() ) ) );
 		sort( $scopes );
@@ -405,9 +405,9 @@ class SettingsPage {
 	public function handle_check(): void {
 		$this->guard( 'repoupdater_check' );
 		$id      = isset( $_GET['package'] ) ? rawurldecode( sanitize_text_field( wp_unslash( $_GET['package'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified in guard().
-		$package = $this->registry->plugin( $id );
+		$package = $this->registry->get( $id );
 		if ( null === $package ) {
-			$this->notices->add( 'error', __( 'That plugin is not managed by RepoUpdater.', 'repoupdater' ) );
+			$this->notices->add( 'error', __( 'That plugin or theme is not managed by RepoUpdater.', 'repoupdater' ) );
 		} else {
 			$this->check( array( $package ) );
 		}
@@ -419,9 +419,9 @@ class SettingsPage {
 	 */
 	public function handle_check_all(): void {
 		$this->guard( 'repoupdater_check_all' );
-		$packages = $this->registry->plugins();
+		$packages = $this->registry->all();
 		if ( array() === $packages ) {
-			$this->notices->add( 'info', __( 'There are no plugins to check.', 'repoupdater' ) );
+			$this->notices->add( 'info', __( 'There are no plugins or themes to check.', 'repoupdater' ) );
 		} else {
 			$this->check( array_values( $packages ) );
 		}
@@ -546,8 +546,15 @@ class SettingsPage {
 		}
 
 		// Let WordPress pick up the fresh data on the Updates screen right away.
-		delete_site_transient( 'update_plugins' );
-		wp_update_plugins();
+		$types = array_unique( array_map( static fn( Package $package ): string => $package->type, $packages ) );
+		if ( in_array( Package::TYPE_PLUGIN, $types, true ) ) {
+			delete_site_transient( 'update_plugins' );
+			wp_update_plugins();
+		}
+		if ( in_array( Package::TYPE_THEME, $types, true ) ) {
+			delete_site_transient( 'update_themes' );
+			wp_update_themes();
+		}
 
 		foreach ( $packages as $package ) {
 			$status  = $this->provider->status( $package->repo );
@@ -633,6 +640,7 @@ class SettingsPage {
 			.repoupdater-log--error td { color: #b32d2e; }
 			.repoupdater-code { background: #fff; border: 1px solid #c3c4c7; padding: 1em; overflow: auto; }
 			.repoupdater-delete { color: #b32d2e; }
+			.repoupdater-type { color: #646970; font-size: 12px; margin-left: 4px; }
 		</style>
 		<?php
 	}

@@ -77,6 +77,39 @@ final class UpdateCheckerTest extends TestCase {
 		$this->assertSame( '8.1', $update['requires_php'] );
 	}
 
+	public function test_returns_update_data_for_managed_theme(): void {
+		Functions\when( 'admin_url' )->alias( static fn( string $path ): string => 'https://example.com/wp-admin/' . $path );
+		Functions\when( 'add_query_arg' )->alias( static fn( array $args, string $url ): string => $url . '?' . http_build_query( $args ) );
+		$registry = new \RepoUpdater\Tests\Unit\Fakes\FakeRegistry( array(), array( 'my-theme' => self::theme_data() ) );
+		$checker  = new UpdateChecker( $registry, $this->provider( self::release() ) );
+
+		// WordPress passes only a few headers for themes.
+		$update = $checker->filter_theme_update(
+			false,
+			array(
+				'Name'      => 'My Theme',
+				'Version'   => '2.0.0',
+				'UpdateURI' => 'https://github.com/acme/my-theme',
+			),
+			'my-theme'
+		);
+
+		$this->assertIsArray( $update );
+		$this->assertSame( 'my-theme', $update['theme'] );
+		$this->assertSame( '1.2.0', $update['version'] );
+		$this->assertSame( 'https://api.github.com/repos/acme/my-plugin/releases/assets/30', $update['package'] );
+		$this->assertSame( '8.1', $update['requires_php'] );
+		$this->assertStringContainsString( 'admin-post.php?action=repoupdater_details&package=theme%253Amy-theme', $update['url'] );
+	}
+
+	public function test_leaves_unmanaged_themes_alone(): void {
+		$registry = new \RepoUpdater\Tests\Unit\Fakes\FakeRegistry();
+		$checker  = new UpdateChecker( $registry, $this->provider( self::release() ) );
+
+		$this->assertFalse( $checker->filter_theme_update( false, array( 'Version' => '1' ), 'twentytwentyseven' ) );
+		$this->assertSame( array( 'version' => 'x' ), $checker->filter_theme_update( array( 'version' => 'x' ), array(), 'my-theme' ) );
+	}
+
 	public function test_leaves_unmanaged_plugins_alone(): void {
 		$checker = new UpdateChecker( new PackageRegistry(), $this->provider( self::release() ) );
 
@@ -124,6 +157,7 @@ final class UpdateCheckerTest extends TestCase {
 		$checker->register();
 
 		$this->assertNotFalse( has_filter( 'update_plugins_github.com', array( $checker, 'filter_plugin_update' ) ) );
+		$this->assertNotFalse( has_filter( 'update_themes_github.com', array( $checker, 'filter_theme_update' ) ) );
 		$this->assertSame( 1, has_action( 'load-update-core.php', array( $checker, 'detect_force_check' ) ) );
 	}
 }

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Builds the E2E fixtures in tests/e2e/build/ for two test plugins:
+"""Builds the E2E fixtures in tests/e2e/build/ for two test plugins and a test theme:
 
 - ru-test-plugin     (public repo)
 - ru-private-plugin  (private repo, needs the token)
+- ru-test-theme      (public repo, a theme)
 
-Per plugin:
+Per package:
 - <slug>-1.0.0.zip      the installed version (folder <slug>/)
 - <slug>.zip            release v1.1.0, deliberately with folder <slug>-1.1.0/ so RepoUpdater must rename it
 - <slug>-releases.json  the GitHub API answer for repoupdater-e2e/<slug>
@@ -28,15 +29,38 @@ MAIN = """<?php
 """
 
 
-def build_zip(path: pathlib.Path, folder: str, slug: str, name: str, version: str) -> None:
+STYLE = """/*
+Theme Name:   {name}
+Version:      {version}
+Update URI:   https://github.com/{owner}/{slug}
+Requires PHP: 8.1
+Description:  RepoUpdater E2E test theme.
+*/
+"""
+
+THEME_INDEX = """<?php
+/**
+ * RU Test Theme.
+ *
+ * @package RuTestTheme
+ */
+?><!DOCTYPE html><html><head><?php wp_head(); ?></head><body><?php bloginfo( 'name' ); wp_footer(); ?></body></html>
+"""
+
+
+def build_zip(path: pathlib.Path, folder: str, slug: str, name: str, version: str, theme: bool = False) -> None:
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr(f"{folder}/{slug}.php", MAIN.format(name=name, version=version, owner=OWNER, slug=slug))
-        zf.writestr(f"{folder}/readme.txt", f"=== {name} ===\nStable tag: {version}\n")
+        if theme:
+            zf.writestr(f"{folder}/style.css", STYLE.format(name=name, version=version, owner=OWNER, slug=slug))
+            zf.writestr(f"{folder}/index.php", THEME_INDEX)
+        else:
+            zf.writestr(f"{folder}/{slug}.php", MAIN.format(name=name, version=version, owner=OWNER, slug=slug))
+            zf.writestr(f"{folder}/readme.txt", f"=== {name} ===\nStable tag: {version}\n")
 
 
-def build_plugin(slug: str, name: str, asset_id: int) -> None:
-    build_zip(BUILD / f"{slug}-1.0.0.zip", slug, slug, name, "1.0.0")
-    build_zip(BUILD / f"{slug}.zip", f"{slug}-1.1.0", slug, name, "1.1.0")
+def build_plugin(slug: str, name: str, asset_id: int, theme: bool = False) -> None:
+    build_zip(BUILD / f"{slug}-1.0.0.zip", slug, slug, name, "1.0.0", theme)
+    build_zip(BUILD / f"{slug}.zip", f"{slug}-1.1.0", slug, name, "1.1.0", theme)
 
     base = f"https://github.com/{OWNER}/{slug}"
     api = f"https://api.github.com/repos/{OWNER}/{slug}"
@@ -73,6 +97,7 @@ def main() -> None:
         old.unlink()
     build_plugin("ru-test-plugin", "RU Test Plugin", 100)
     build_plugin("ru-private-plugin", "RU Private Plugin", 200)
+    build_plugin("ru-test-theme", "RU Test Theme", 300, theme=True)
     print(f"Fixtures written to {BUILD}")
 
 

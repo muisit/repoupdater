@@ -41,6 +41,7 @@ class UpdateChecker {
 	 */
 	public function register(): void {
 		add_filter( 'update_plugins_github.com', array( $this, 'filter_plugin_update' ), 10, 4 );
+		add_filter( 'update_themes_github.com', array( $this, 'filter_theme_update' ), 10, 4 );
 		// Before wp_update_plugins(), which runs on the same action at priority 10.
 		add_action( 'load-update-core.php', array( $this, 'detect_force_check' ), 1 );
 	}
@@ -50,7 +51,7 @@ class UpdateChecker {
 	 */
 	public function detect_force_check(): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only flag, as in WordPress core; it only skips our cache.
-		if ( ! empty( $_GET['force-check'] ) && current_user_can( 'update_plugins' ) ) {
+		if ( ! empty( $_GET['force-check'] ) && ( current_user_can( 'update_plugins' ) || current_user_can( 'update_themes' ) ) ) {
 			$this->force = true;
 		}
 	}
@@ -72,12 +73,8 @@ class UpdateChecker {
 
 		try {
 			$package = $this->registry->from_plugin_data( $plugin_file, $plugin_data );
-			if ( null === $package ) {
-				return $update;
-			}
-
-			$release = $this->provider->latest_release( $package, $this->force );
-			if ( null === $release ) {
+			$release = null === $package ? null : $this->provider->latest_release( $package, $this->force );
+			if ( null === $package || null === $release ) {
 				return $update;
 			}
 
@@ -98,5 +95,59 @@ class UpdateChecker {
 			// An update check must never break wp-admin.
 			return $update;
 		}//end try
+	}
+
+	/**
+	 * Supplies update data for a theme whose Update URI points to github.com.
+	 *
+	 * WordPress passes only a few headers here, so the theme is read again for RepoUpdater's own headers.
+	 *
+	 * @param mixed $update           Update data from an earlier filter, or false.
+	 * @param mixed $theme_data       Theme data (Name, Version, UpdateURI, ...).
+	 * @param mixed $theme_stylesheet Theme directory.
+	 * @param mixed $locales          Installed locales (unused).
+	 * @return mixed Update data array, or $update unchanged.
+	 */
+	public function filter_theme_update( $update, $theme_data, $theme_stylesheet, $locales = array() ) {
+		unset( $locales );
+		if ( ! empty( $update ) || ! is_array( $theme_data ) || ! is_string( $theme_stylesheet ) ) {
+			return $update;
+		}
+
+		try {
+			$package = $this->registry->theme( $theme_stylesheet );
+			$release = null === $package ? null : $this->provider->latest_release( $package, $this->force );
+			if ( null === $package || null === $release ) {
+				return $update;
+			}
+
+			return array(
+				'theme'        => $package->id,
+				'version'      => $release->version,
+				// Opened by WordPress in an iframe ("View version x details"); GitHub refuses to be framed.
+				'url'          => self::details_url( $package->key() ),
+				'package'      => $this->provider->package_url( $package, $release ),
+				'requires'     => $package->requires,
+				'requires_php' => $package->requires_php,
+				'translations' => array(),
+			);
+		} catch ( \Throwable $e ) {
+			return $update;
+		}
+	}
+
+	/**
+	 * URL of RepoUpdater's details page for a package (README and changelog), suitable for an iframe.
+	 *
+	 * @param string $key Package::key().
+	 */
+	public static function details_url( string $key ): string {
+		return add_query_arg(
+			array(
+				'action'  => InfoProvider::DETAILS_ACTION,
+				'package' => rawurlencode( $key ),
+			),
+			admin_url( 'admin-post.php' )
+		);
 	}
 }

@@ -210,6 +210,26 @@ final class DownloaderTest extends TestCase {
 		$this->assertFileDoesNotExist( $this->files[0] );
 	}
 
+	public function test_theme_download(): void {
+		$downloader            = new Downloader(
+			new FakeRegistry( array(), array( 'my-theme' => self::theme_data() ) ),
+			new GitHubProvider( $this->client, new InMemoryReleaseCache(), new ReleaseSelector(), new TokenVault( static fn(): mixed => null ) ),
+			$this->client,
+			function (): string {
+				$file          = (string) tempnam( sys_get_temp_dir(), 'ru-dl-' );
+				$this->files[] = $file;
+				return $file;
+			}
+		);
+		$this->client->queue[] = new Response( 302, '', array( 'location' => self::SIGNED ) );
+		$this->client->queue[] = new Response( 200, self::ZIP );
+
+		$file = $downloader->filter_download( false, 'https://api.github.com/repos/acme/my-theme/releases/assets/7', null, array( 'theme' => 'my-theme' ) );
+
+		$this->assertIsString( $file );
+		$this->assertSame( self::ZIP, file_get_contents( $file ) );
+	}
+
 	public function test_leaves_other_downloads_alone(): void {
 		$cases = array(
 			'earlier reply'    => array( 'path/to/file.zip', self::ASSET_URL, $this->hook_extra() ),

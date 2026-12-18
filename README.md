@@ -23,8 +23,23 @@ GitHub release (tag `v1.2.3` or `1.2.3`):
  */
 ```
 
+For a theme, put the same header in `style.css`:
+
+```css
+/*
+Theme Name: My Theme
+Version:    1.2.3
+Update URI: https://github.com/acme/my-theme
+*/
+```
+
 Optional headers: `Release Asset: my-plugin-*.zip` (which asset to install; default
-`my-plugin.zip` or the only zip) and `Update Channel: beta` (also offer pre-releases).
+`my-plugin.zip` / `my-theme.zip` or the only zip) and `Update Channel: beta` (also offer
+pre-releases).
+
+The zip may contain the files in a folder with any name (e.g. `my-plugin-1.2.3/`) or
+directly in its root; RepoUpdater installs them in the existing folder. It must contain the
+plugin's main file, or a theme's `style.css`.
 
 ### Private repositories
 
@@ -51,14 +66,15 @@ downloads to.
 
 ### Settings → RepoUpdater
 
-- **Overview**: managed plugins, installed and latest version, last check, errors, and
+- **Overview**: managed plugins and themes, installed and latest version, last check, errors, and
   "Check now" / "Check all now" (asks GitHub right away and refreshes the Updates screen).
 - **Tokens**: add, test and delete tokens; shows which token each repository uses.
 - **Settings**: how long release data is reused (1–168 hours, default 6) and a debug log.
 - **Log**: the last 50 checks, downloads, updates and errors.
 
-"View details" on the Plugins and Updates screens shows the repository's README and the
-release notes, instead of asking wordpress.org.
+"View details" on the Plugins, Themes and Updates screens shows the repository's README and
+the release notes, instead of asking wordpress.org. On the Themes screen, a theme's details
+show "Updates via GitHub" with a link to the repository.
 
 ## Development
 
@@ -85,7 +101,7 @@ plugin's Parsedown.
 npm install
 npm run env:start   # WordPress 7.2 on http://localhost:8888 (admin / password)
 npm run smoke       # activate the plugin and fail on any notice in debug.log
-npm run e2e         # update a public and a private test plugin through RepoUpdater
+npm run e2e         # update a public and a private test plugin and a test theme through RepoUpdater
 npm run e2e:ui      # click through every tab of Settings → RepoUpdater
 npm run env:stop
 ```

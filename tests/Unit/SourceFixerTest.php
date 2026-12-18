@@ -165,6 +165,35 @@ final class SourceFixerTest extends TestCase {
 		$this->fixer->fix( '/etc/', $this->remote . '/', self::package() );
 	}
 
+	public function test_theme_folder_is_renamed_and_needs_style_css(): void {
+		$fixer = new SourceFixer( new FakeRegistry( array(), array( 'my-theme' => self::theme_data() ) ), new LocalFilesystem() );
+		$this->unpack( array( 'my-theme-2.1.0/style.css', 'my-theme-2.1.0/functions.php' ) );
+
+		$result = $fixer->filter_source(
+			$this->remote . '/my-theme-2.1.0/',
+			$this->remote . '/',
+			null,
+			array(
+				'theme'  => 'my-theme',
+				'type'   => 'theme',
+				'action' => 'update',
+			)
+		);
+
+		$this->assertSame( $this->remote . '/my-theme/', $result );
+		$this->assertFileExists( $this->remote . '/my-theme/style.css' );
+	}
+
+	public function test_theme_without_style_css_is_an_error(): void {
+		$fixer = new SourceFixer( new FakeRegistry( array(), array( 'my-theme' => self::theme_data() ) ), new LocalFilesystem() );
+		$this->unpack( array( 'my-theme/index.php' ) );
+
+		$result = $fixer->filter_source( $this->remote . '/my-theme/', $this->remote . '/', null, array( 'theme' => 'my-theme' ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertStringContainsString( 'my-theme/style.css', $result->get_error_message() );
+	}
+
 	public function test_other_plugins_and_installs_are_untouched(): void {
 		$source = $this->remote . '/whatever/';
 

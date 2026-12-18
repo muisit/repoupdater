@@ -161,7 +161,8 @@ final class InfoProviderTest extends TestCase {
 		$this->assertStringContainsString( 'Updated My Plugin to version 1.0.0', (string) json_encode( $options ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
 	}
 
-	public function test_update_listener_ignores_installs_and_themes(): void {
+	public function test_update_listener_ignores_installs_and_unmanaged(): void {
+		Functions\when( 'wp_clean_themes_cache' )->justReturn( null );
 		Actions\expectDone( 'repoupdater/updated' )->never();
 		$listener = new UpdateListener( $this->registry, new Log() );
 
@@ -180,6 +181,57 @@ final class InfoProviderTest extends TestCase {
 				'themes' => array( 'x' ),
 			)
 		);
+		$listener->on_complete(
+			null,
+			array(
+				'type'   => 'translation',
+				'action' => 'update',
+			)
+		);
 		$this->addToAssertionCount( 1 );
+	}
+
+	public function test_update_listener_handles_themes(): void {
+		Functions\when( 'wp_clean_themes_cache' )->justReturn( null );
+		Functions\when( 'update_option' )->justReturn( true );
+		Actions\expectDone( 'repoupdater/updated' )->once()->with( \Mockery::on( static fn( $p ): bool => 'theme:my-theme' === $p->key() ) );
+		$registry = new FakeRegistry( array(), array( 'my-theme' => self::theme_data() ) );
+
+		( new UpdateListener( $registry, new Log() ) )->on_complete(
+			null,
+			array(
+				'type'   => 'theme',
+				'action' => 'update',
+				'theme'  => 'my-theme',
+			)
+		);
+	}
+
+	public function test_theme_information(): void {
+		$this->queue_github();
+		$registry = new FakeRegistry( array(), array( 'my-theme' => self::theme_data() ) );
+
+		$info = ( new InfoProvider( $registry, $this->provider ) )->filter_themes_api( false, 'theme_information', (object) array( 'slug' => 'my-theme' ) );
+
+		$this->assertInstanceOf( \stdClass::class, $info );
+		$this->assertSame( 'My Theme', $info->name );
+		$this->assertStringContainsString( '<strong>things</strong>', $info->sections['description'] );
+		$this->assertFalse( ( new InfoProvider( $registry, $this->provider ) )->filter_themes_api( false, 'theme_information', (object) array( 'slug' => 'twentytwentyseven' ) ) );
+	}
+
+	public function test_theme_badge_in_details_overlay(): void {
+		$badges = new ListBadges( new FakeRegistry( array(), array( 'my-theme' => self::theme_data() ) ) );
+
+		$themes = $badges->filter_themes_for_js(
+			array(
+				'my-theme'          => array( 'description' => 'A theme.' ),
+				'twentytwentyseven' => array( 'description' => 'Default.' ),
+			)
+		);
+
+		$this->assertIsArray( $themes );
+		$this->assertStringStartsWith( 'A theme.</p><p class="repoupdater-badge">Updates via GitHub:', $themes['my-theme']['description'] );
+		$this->assertStringContainsString( 'https://github.com/acme/my-theme', $themes['my-theme']['description'] );
+		$this->assertSame( 'Default.', $themes['twentytwentyseven']['description'] );
 	}
 }

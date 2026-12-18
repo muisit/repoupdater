@@ -86,6 +86,8 @@ def main() -> int:
         "wp plugin is-active repoupdater || wp plugin activate repoupdater;"
         "for s in ru-test-plugin ru-private-plugin; do if wp plugin is-installed $s; then wp plugin deactivate $s --quiet; wp plugin delete $s; fi; done;"
         "wp plugin install $b/ru-test-plugin-1.0.0.zip $b/ru-private-plugin-1.0.0.zip --activate;"
+        "if wp theme is-installed ru-test-theme; then wp theme delete ru-test-theme --force; fi;"
+        "wp theme install $b/ru-test-theme-1.0.0.zip;"
         "wp eval '\\RepoUpdater\\Plugin::instance()->tokens()->delete( \"" + PRIVATE + "\" );';"
         "wp option delete repoupdater_log repoupdater_settings repoupdater_e2e_log >/dev/null 2>&1 || true;"
         "wp transient delete --all; rm -f wp-content/debug.log"
@@ -97,12 +99,14 @@ def main() -> int:
     print("== Overview")
     page = b.get(PAGE)
     check("RU Test Plugin" in page and "RU Private Plugin" in page, "managed plugins are listed")
+    check(re.search(r"RU Test Theme</strong> <span class=\"repoupdater-type\">Theme</span>", page) is not None, "managed theme is listed as a theme")
     # WordPress' own background update check (on the first admin page view) may already have checked.
     check("Last check" in page and "Latest release" in page, "status columns are shown")
     page = b.post(BASE + "/wp-admin/admin-post.php", {"action": "repoupdater_check_all", "_wpnonce": form_nonce(page, "repoupdater_check_all")})
     n = notices(page)
     check("RU Test Plugin: version 1.1.0 is available" in n, "check all: public update found")
     check("RU Private Plugin: Repository not found, or it is private and needs a token" in n, "check all: private repo needs a token")
+    check("RU Test Theme: version 1.1.0 is available" in n, "check all: theme update found")
     check("Update available" in page, "status column shows the update")
 
     print("== Tokens")
@@ -126,7 +130,8 @@ def main() -> int:
     page = b.get(check_link)
     check("RU Private Plugin: version 1.1.0 is available" in notices(page), "the private update is found with the token")
     updates = b.get(BASE + "/wp-admin/update-core.php")
-    check("RU Private Plugin" in updates and "RU Test Plugin" in updates, "both updates are on the Updates screen")
+    check("RU Private Plugin" in updates and "RU Test Plugin" in updates, "both plugin updates are on the Updates screen")
+    check("RU Test Theme" in updates, "the theme update is on the Updates screen")
 
     print("== View details popup")
     popup = b.get(BASE + "/wp-admin/plugin-install.php?tab=plugin-information&plugin=ru-test-plugin&section=changelog")
@@ -135,6 +140,18 @@ def main() -> int:
     popup = b.get(BASE + "/wp-admin/plugin-install.php?tab=plugin-information&plugin=ru-test-plugin&section=description")
     check("<strong>only for tests</strong>" in popup, "README rendered as description")
     check("<script>alert('xss')" not in popup, "README script is not executable")
+
+    print("== Themes screen and theme details")
+    themes = b.get(BASE + "/wp-admin/themes.php")
+    unescaped = themes.replace("\\/", "/")
+    check("Updates via GitHub:" in unescaped and "github.com/repoupdater-e2e/ru-test-theme" in unescaped, "theme badge in the details overlay data")
+    m = re.search(r'(admin-post\.php\?action=repoupdater_details[^"\\]*)', themes.replace("\\/", "/"))
+    check(m is not None, "theme update notice links to the RepoUpdater details page")
+    if m:
+        details = b.get(BASE + "/wp-admin/" + html.unescape(m.group(1)).replace("&#038;", "&"))
+        check("<h2>Changelog</h2>" in details and "E2E release" in details, "details page shows the changelog")
+        check("<strong>only for tests</strong>" in details, "details page shows the README")
+        check("<script>alert('xss')" not in details, "details page README script is not executable")
 
     print("== Plugins screen")
     plugins = b.get(BASE + "/wp-admin/plugins.php")
@@ -184,7 +201,8 @@ def main() -> int:
     check(log == "", "debug.log is empty" + ("" if log == "" else ":\n" + log))
 
     print("== Cleaning up")
-    wp("for s in ru-test-plugin ru-private-plugin; do wp plugin deactivate $s --quiet; wp plugin delete $s; done; wp option delete repoupdater_settings repoupdater_e2e_log >/dev/null 2>&1 || true")
+    wp("for s in ru-test-plugin ru-private-plugin; do wp plugin deactivate $s --quiet; wp plugin delete $s; done; wp theme delete ru-test-theme;"
+       "wp option delete repoupdater_settings repoupdater_e2e_log >/dev/null 2>&1 || true")
 
     if failures:
         print(f"FAIL: {len(failures)} check(s) failed")

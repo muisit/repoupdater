@@ -73,23 +73,19 @@ class Downloader {
 	}
 
 	/**
-	 * Filter callback: downloads the package of a managed plugin.
+	 * Filter callback: downloads the package of a managed plugin or theme.
 	 *
 	 * @param mixed $reply      False, or the result of an earlier filter.
 	 * @param mixed $package    Package URL.
 	 * @param mixed $upgrader   The WP_Upgrader instance.
-	 * @param mixed $hook_extra Extra arguments; contains 'plugin' when updating a plugin.
+	 * @param mixed $hook_extra Extra arguments; contains 'plugin' or 'theme' when updating.
 	 * @return mixed Path of the downloaded file, WP_Error, or $reply unchanged.
 	 */
 	public function filter_download( $reply, $package, $upgrader = null, $hook_extra = array() ) {
 		if ( false !== $reply || ! is_string( $package ) ) {
 			return $reply;
 		}
-		if ( ! is_array( $hook_extra ) || ! isset( $hook_extra['plugin'] ) || ! is_string( $hook_extra['plugin'] ) ) {
-			return $reply;
-		}
-
-		$managed = $this->registry->plugin( $hook_extra['plugin'] );
+		$managed = $this->registry->from_hook_extra( $hook_extra );
 		$repo    = self::repo_from_asset_url( $package );
 		if ( null === $managed || null === $repo || $repo->key() !== $managed->repo->key() ) {
 			return $reply;

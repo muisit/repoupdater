@@ -5,7 +5,8 @@
 # 2. Private repo: RU Private Plugin is not offered without a token; with a token stored
 #    (encrypted) in the database it updates 1.0.0 → 1.1.0.
 # 3. The token reached only api.github.com, never the storage host.
-# 4. debug.log stays empty.
+# 4. Theme: RU Test Theme 1.0.0 → 1.1.0 while it is the active theme; it stays active.
+# 5. debug.log stays empty.
 set -euo pipefail
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -15,7 +16,8 @@ offered() {
 check_updates() {
 	wp transient delete --all >/dev/null
 	wp transient delete update_plugins --network >/dev/null 2>&1 || true
-	wp eval 'wp_update_plugins();' >/dev/null
+	wp transient delete update_themes --network >/dev/null 2>&1 || true
+	wp eval 'wp_update_plugins(); wp_update_themes();' >/dev/null
 }
 assert_updated() {
 	local slug="$1" version status
@@ -33,6 +35,12 @@ token=e2e-secret-token
 
 echo "== Preparing site"
 rm -f wp-content/debug.log
+previous_theme="$(wp option get stylesheet)"
+if [ "$previous_theme" = "ru-test-theme" ]; then
+	previous_theme="$(wp theme list --status=inactive --field=name | grep -v ru-test-theme | head -1)"
+	wp theme activate "$previous_theme" >/dev/null
+fi
+if wp theme is-installed ru-test-theme; then wp theme delete ru-test-theme >/dev/null; fi
 wp plugin is-active repoupdater || wp plugin activate repoupdater >/dev/null
 for slug in ru-test-plugin ru-private-plugin; do
 	if wp plugin is-installed "$slug"; then wp plugin deactivate "$slug" --quiet; wp plugin delete "$slug" >/dev/null; fi
@@ -89,6 +97,20 @@ wp eval '
 	WP_CLI::log( "  OK: token only sent to api.github.com" );
 '
 
+echo "== Theme"
+wp theme install "$build/ru-test-theme-1.0.0.zip" --activate >/dev/null
+check_updates
+theme_offer="$(wp eval '$u = get_site_transient( "update_themes" ); echo $u->response["ru-test-theme"]["new_version"] ?? "none";')"
+echo "theme: $theme_offer"
+[ "$theme_offer" = "1.1.0" ] || fail "theme: expected 1.1.0 to be offered, got '$theme_offer'"
+wp theme update ru-test-theme
+theme_version="$(wp theme get ru-test-theme --field=version)"
+echo "ru-test-theme: $theme_version (active theme: $(wp option get stylesheet))"
+[ "$theme_version" = "1.1.0" ] || fail "theme: expected 1.1.0 after update, got '$theme_version'"
+[ "$(wp option get stylesheet)" = "ru-test-theme" ] || fail "theme: no longer the active theme"
+[ -f wp-content/themes/ru-test-theme/style.css ] || fail "theme: not in folder ru-test-theme/"
+[ ! -e wp-content/themes/ru-test-theme-1.1.0 ] || fail "theme: release folder was not renamed"
+
 echo "== Checking debug.log"
 if [ -s wp-content/debug.log ]; then
 	cat wp-content/debug.log >&2
@@ -96,8 +118,10 @@ if [ -s wp-content/debug.log ]; then
 fi
 
 echo "== Cleaning up"
+wp theme activate "$previous_theme" >/dev/null
+wp theme delete ru-test-theme >/dev/null
 wp plugin deactivate ru-test-plugin ru-private-plugin --quiet
 wp plugin delete ru-test-plugin ru-private-plugin >/dev/null
 wp eval '\RepoUpdater\Plugin::instance()->tokens()->delete( "repoupdater-e2e/ru-private-plugin" );'
 wp option delete repoupdater_e2e_log >/dev/null
-echo "OK: public and private plugins updated through RepoUpdater; the token never left api.github.com."
+echo "OK: public and private plugins and a theme updated through RepoUpdater; the token never left api.github.com."

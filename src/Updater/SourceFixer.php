@@ -46,18 +46,14 @@ class SourceFixer {
 	 * @param mixed $source        Path of the unpacked package, or WP_Error.
 	 * @param mixed $remote_source Path of the working directory the package was unpacked in.
 	 * @param mixed $upgrader      The WP_Upgrader instance.
-	 * @param mixed $hook_extra    Extra arguments; contains 'plugin' when updating a plugin.
+	 * @param mixed $hook_extra    Extra arguments; contains 'plugin' or 'theme' when updating.
 	 * @return mixed The (possibly renamed) source path, or WP_Error.
 	 */
 	public function filter_source( $source, $remote_source, $upgrader = null, $hook_extra = array() ) {
 		if ( is_wp_error( $source ) || ! is_string( $source ) || ! is_string( $remote_source ) ) {
 			return $source;
 		}
-		if ( ! is_array( $hook_extra ) || ! isset( $hook_extra['plugin'] ) || ! is_string( $hook_extra['plugin'] ) ) {
-			return $source;
-		}
-
-		$package = $this->registry->plugin( $hook_extra['plugin'] );
+		$package = $this->registry->from_hook_extra( $hook_extra );
 		if ( null === $package ) {
 			return $source;
 		}
@@ -77,7 +73,7 @@ class SourceFixer {
 	}
 
 	/**
-	 * Moves the unpacked files to "<remote_source>/<slug>/" and checks the main plugin file is there.
+	 * Moves the unpacked files to "<remote_source>/<slug>/" and checks the main file is there.
 	 *
 	 * @param string  $source        Path WordPress picked as package root.
 	 * @param string  $remote_source Working directory the zip was unpacked in.
@@ -110,11 +106,11 @@ class SourceFixer {
 			// Files sit in the root of the zip: wrap them in a folder.
 			$entries = $this->filesystem->list( $remote_source );
 			if ( ! $this->filesystem->mkdir( self::unslash( $target ) ) ) {
-				throw new SourceException( 'Could not create the plugin folder.' );
+				throw new SourceException( 'Could not create the package folder.' );
 			}
 			foreach ( $entries as $entry ) {
 				if ( ! $this->filesystem->move( $remote_source . $entry, $target . $entry ) ) {
-					throw new SourceException( sprintf( 'Could not move "%s" into the plugin folder.', $entry ) );
+					throw new SourceException( sprintf( 'Could not move "%s" into the package folder.', $entry ) );
 				}
 			}
 		} elseif ( ! $this->filesystem->move( self::unslash( $source ), self::unslash( $target ) ) ) {
@@ -127,14 +123,14 @@ class SourceFixer {
 	}
 
 	/**
-	 * Fails when the plugin's main file is missing from the package.
+	 * Fails when the plugin's main file (or a theme's style.css) is missing from the package.
 	 *
 	 * @param string  $target  Package folder, with trailing slash.
 	 * @param Package $package The package.
 	 * @throws SourceException When the file is missing.
 	 */
 	private function assert_main_file( string $target, Package $package ): void {
-		$main_file = basename( $package->id );
+		$main_file = $package->main_file();
 		if ( ! $this->filesystem->exists( $target . $main_file ) ) {
 			throw new SourceException(
 				sprintf( 'The release does not contain %s/%s; is it the right zip?', $package->slug, $main_file )
@@ -152,15 +148,14 @@ class SourceFixer {
 	 * @param mixed   $upgrader The WP_Upgrader instance.
 	 */
 	private function warn_on_version_mismatch( string $source, Package $package, $upgrader ): void {
-		$updates = get_site_transient( 'update_plugins' );
-		$offered = is_object( $updates ) && isset( $updates->response[ $package->id ]->new_version )
-			? (string) $updates->response[ $package->id ]->new_version
-			: '';
+		$updates  = get_site_transient( $package->is_theme() ? 'update_themes' : 'update_plugins' );
+		$response = is_object( $updates ) && isset( $updates->response[ $package->id ] ) ? (array) $updates->response[ $package->id ] : array();
+		$offered  = isset( $response['new_version'] ) && is_scalar( $response['new_version'] ) ? (string) $response['new_version'] : '';
 		if ( '' === $offered || ! $upgrader instanceof \WP_Upgrader ) {
 			return;
 		}
 
-		$file = $source . basename( $package->id );
+		$file = $source . $package->main_file();
 		if ( ! is_readable( $file ) ) {
 			return;
 		}
@@ -169,8 +164,8 @@ class SourceFixer {
 		if ( '' !== $version && $version !== $offered ) {
 			$upgrader->skin->feedback(
 				sprintf(
-					/* translators: 1: version in the plugin file, 2: release version. */
-					esc_html__( 'Warning: the plugin file says version %1$s, but the GitHub release is %2$s.', 'repoupdater' ),
+					/* translators: 1: version in the plugin or theme file, 2: release version. */
+					esc_html__( 'Warning: the files say version %1$s, but the GitHub release is %2$s.', 'repoupdater' ),
 					esc_html( $version ),
 					esc_html( $offered )
 				)

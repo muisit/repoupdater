@@ -15,6 +15,7 @@ namespace RepoUpdater\Package;
 final class Package {
 
 	public const TYPE_PLUGIN = 'plugin';
+	public const TYPE_THEME  = 'theme';
 
 	public const CHANNEL_STABLE = 'stable';
 	public const CHANNEL_BETA   = 'beta';
@@ -23,8 +24,8 @@ final class Package {
 	 * Constructor.
 	 *
 	 * @param string      $type          One of the TYPE_* constants.
-	 * @param string      $id            Plugin basename ("my-plugin/my-plugin.php").
-	 * @param string      $slug          Directory name ("my-plugin").
+	 * @param string      $id            Plugin basename ("my-plugin/my-plugin.php") or theme stylesheet ("my-theme").
+	 * @param string      $slug          Directory name ("my-plugin", "my-theme").
 	 * @param string      $name          Human readable name.
 	 * @param string      $version       Installed version.
 	 * @param RepoUrl     $repo          Source repository.
@@ -59,14 +60,58 @@ final class Package {
 	 * @return self|null Null when the plugin has no usable GitHub Update URI.
 	 */
 	public static function from_plugin_data( string $plugin_file, array $data ): ?self {
+		// Single-file plugins in the plugins root cannot be installed from a zip with a folder.
+		$slug = dirname( str_replace( '\\', '/', $plugin_file ) );
+		return self::from_data( self::TYPE_PLUGIN, $plugin_file, $slug, $data );
+	}
+
+	/**
+	 * Builds a package from theme header data (see PackageRegistry::theme_headers()).
+	 *
+	 * @param string               $stylesheet Theme directory name.
+	 * @param array<string, mixed> $data       Theme header data.
+	 * @return self|null Null when the theme has no usable GitHub Update URI.
+	 */
+	public static function from_theme_data( string $stylesheet, array $data ): ?self {
+		return self::from_data( self::TYPE_THEME, $stylesheet, $stylesheet, $data );
+	}
+
+	/**
+	 * Unique key across types, e.g. "plugin:my-plugin/my-plugin.php" or "theme:my-theme".
+	 */
+	public function key(): string {
+		return $this->type . ':' . $this->id;
+	}
+
+	/**
+	 * The file that must exist in the package folder: the plugin's main file, or style.css.
+	 */
+	public function main_file(): string {
+		return self::TYPE_THEME === $this->type ? 'style.css' : basename( $this->id );
+	}
+
+	/**
+	 * Whether this is a theme.
+	 */
+	public function is_theme(): bool {
+		return self::TYPE_THEME === $this->type;
+	}
+
+	/**
+	 * Shared construction for plugins and themes.
+	 *
+	 * @param string               $type One of the TYPE_* constants.
+	 * @param string               $id   Plugin basename or theme stylesheet.
+	 * @param string               $slug Directory name.
+	 * @param array<string, mixed> $data Header data.
+	 */
+	private static function from_data( string $type, string $id, string $slug, array $data ): ?self {
 		$update_uri = self::header( $data, 'UpdateURI' );
 		$repo       = RepoUrl::parse( $update_uri );
 		if ( null === $repo ) {
 			return null;
 		}
 
-		// Single-file plugins in the plugins root cannot be installed from a zip with a folder.
-		$slug = dirname( str_replace( '\\', '/', $plugin_file ) );
 		if ( '.' === $slug || '..' === $slug || 1 !== preg_match( '/^[A-Za-z0-9._-]+$/', $slug ) ) {
 			return null;
 		}
@@ -79,8 +124,8 @@ final class Package {
 		$asset_pattern = self::header( $data, 'Release Asset' );
 
 		return new self(
-			self::TYPE_PLUGIN,
-			$plugin_file,
+			$type,
+			$id,
 			$slug,
 			self::header( $data, 'Name' ),
 			self::header( $data, 'Version' ),
