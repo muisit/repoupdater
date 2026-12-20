@@ -17,6 +17,8 @@ use RepoUpdater\Package\RepoUrl;
 use RepoUpdater\Storage\Log;
 use RepoUpdater\Storage\Settings;
 use RepoUpdater\Storage\TokenVault;
+use RepoUpdater\Updater\ManualCheck;
+use RepoUpdater\Updater\PackageStatus;
 
 /**
  * The admin page: Overview, Tokens, Settings and Log tabs, plus the form handlers (admin-post.php).
@@ -37,13 +39,15 @@ class SettingsPage {
 	 * @param TokenVault      $tokens   Token store.
 	 * @param Log             $log      Activity log.
 	 * @param Notices         $notices  Notices across redirects.
+	 * @param ManualCheck     $checker  Checks packages.
 	 */
 	public function __construct(
 		private readonly PackageRegistry $registry,
 		private readonly GitHubProvider $provider,
 		private readonly TokenVault $tokens,
 		private readonly Log $log,
-		private readonly Notices $notices
+		private readonly Notices $notices,
+		private readonly ManualCheck $checker
 	) {
 	}
 
@@ -383,7 +387,7 @@ class SettingsPage {
 				'<tr class="repoupdater-log--%1$s"><td>%2$s</td><td>%3$s</td><td>%4$s</td><td>%5$s</td></tr>',
 				esc_attr( $entry['level'] ),
 				esc_html( (string) wp_date( 'Y-m-d H:i:s', $entry['time'] ) ),
-				esc_html( $entry['level'] ),
+				esc_html( self::level_label( $entry['level'] ) ),
 				esc_html( $entry['subject'] ),
 				esc_html( $entry['message'] )
 			);
@@ -470,7 +474,7 @@ class SettingsPage {
 			$this->redirect( 'tokens' );
 		}
 
-		$this->log->info( self::scope_label( $scope ), 'Token saved.' );
+		$this->log->info( self::scope_label( $scope ), __( 'Token saved.', 'repoupdater' ) );
 		$this->notices->add(
 			'success',
 			sprintf(
@@ -489,7 +493,7 @@ class SettingsPage {
 		$this->guard( 'repoupdater_delete_token' );
 		$scope = TokenVault::normalize_scope( isset( $_GET['scope'] ) ? sanitize_text_field( wp_unslash( $_GET['scope'] ) ) : '' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified in guard().
 		$this->tokens->delete( $scope );
-		$this->log->info( self::scope_label( $scope ), 'Token deleted.' );
+		$this->log->info( self::scope_label( $scope ), __( 'Token deleted.', 'repoupdater' ) );
 		$this->notices->add(
 			'success',
 			sprintf(
@@ -531,41 +535,22 @@ class SettingsPage {
 	}
 
 	/**
-	 * Checks packages against GitHub now and refreshes WordPress' update information.
+	 * Checks packages against GitHub now and queues a notice per package.
 	 *
 	 * @param array<int, Package> $packages Packages.
 	 */
 	private function check( array $packages ): void {
-		$checked = array();
-		foreach ( $packages as $package ) {
-			if ( isset( $checked[ $package->repo->key() ] ) ) {
-				continue;
-			}
-			$checked[ $package->repo->key() ] = true;
-			$this->provider->releases( $package->repo, true );
-		}
-
-		// Let WordPress pick up the fresh data on the Updates screen right away.
-		$types = array_unique( array_map( static fn( Package $package ): string => $package->type, $packages ) );
-		if ( in_array( Package::TYPE_PLUGIN, $types, true ) ) {
-			delete_site_transient( 'update_plugins' );
-			wp_update_plugins();
-		}
-		if ( in_array( Package::TYPE_THEME, $types, true ) ) {
-			delete_site_transient( 'update_themes' );
-			wp_update_themes();
-		}
+		$results = $this->checker->run( $packages );
 
 		foreach ( $packages as $package ) {
-			$status  = $this->provider->status( $package->repo );
-			$release = $this->provider->cached_release( $package );
-			if ( null !== $status && '' !== $status['error'] ) {
-				$this->notices->add( 'error', $package->name . ': ' . $status['error'] );
-			} elseif ( null === $release ) {
+			$status = $results[ $package->key() ];
+			if ( PackageStatus::ERROR === $status->state ) {
+				$this->notices->add( 'error', $package->name . ': ' . $status->error );
+			} elseif ( null === $status->latest ) {
 				$this->notices->add( 'warning', $package->name . ': ' . __( 'no installable release (a release with a zip asset) found.', 'repoupdater' ) );
-			} elseif ( version_compare( $release->version, $package->version, '>' ) ) {
+			} elseif ( PackageStatus::UPDATE === $status->state ) {
 				/* translators: 1: plugin name, 2: version. */
-				$this->notices->add( 'success', sprintf( __( '%1$s: version %2$s is available on the Updates screen.', 'repoupdater' ), $package->name, $release->version ) );
+				$this->notices->add( 'success', sprintf( __( '%1$s: version %2$s is available on the Updates screen.', 'repoupdater' ), $package->name, $status->latest->version ) );
 			} else {
 				/* translators: 1: plugin name, 2: version. */
 				$this->notices->add( 'success', sprintf( __( '%1$s is up to date (%2$s).', 'repoupdater' ), $package->name, $package->version ) );
@@ -615,6 +600,19 @@ class SettingsPage {
 	 */
 	public static function scope_label( string $scope ): string {
 		return '' === $scope ? __( 'all repositories on github.com', 'repoupdater' ) : $scope;
+	}
+
+	/**
+	 * Human readable log level.
+	 *
+	 * @param string $level One of the Log constants.
+	 */
+	private static function level_label( string $level ): string {
+		return match ( $level ) {
+			Log::ERROR => __( 'Error', 'repoupdater' ),
+			Log::DEBUG => __( 'Debug', 'repoupdater' ),
+			default    => __( 'Info', 'repoupdater' ),
+		};
 	}
 
 	/**

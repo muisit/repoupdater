@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace RepoUpdater\Updater;
 
 use RepoUpdater\GitHub\GitHubProvider;
+use RepoUpdater\GitHub\ReleaseMetadata;
 use RepoUpdater\Package\Package;
 use RepoUpdater\Package\PackageRegistry;
 use RepoUpdater\Support\Markdown;
@@ -97,6 +98,9 @@ class InfoProvider {
 	public function information( Package $package ): \stdClass {
 		$releases = $this->provider->recent_releases( $package );
 		$latest   = $releases[0] ?? null;
+		$metadata = null !== $latest && version_compare( $latest->version, $package->version, '>' )
+			? $this->provider->metadata( $package, $latest )
+			: new ReleaseMetadata();
 
 		$info                = new \stdClass();
 		$info->name          = $package->name;
@@ -104,9 +108,9 @@ class InfoProvider {
 		$info->version       = null !== $latest ? $latest->version : $package->version;
 		$info->homepage      = $package->repo->html_url();
 		$info->author        = '<a href="' . esc_url( 'https://github.com/' . $package->repo->owner ) . '">' . esc_html( $package->repo->owner ) . '</a>';
-		$info->requires      = $package->requires;
-		$info->tested        = $package->tested;
-		$info->requires_php  = $package->requires_php;
+		$info->requires      = '' !== $metadata->requires ? $metadata->requires : $package->requires;
+		$info->tested        = '' !== $metadata->tested ? $metadata->tested : $package->tested;
+		$info->requires_php  = '' !== $metadata->requires_php ? $metadata->requires_php : $package->requires_php;
 		$info->last_updated  = null !== $latest ? $latest->published_at : '';
 		$info->download_link = null !== $latest ? $this->provider->package_url( $package, $latest ) : '';
 		$info->external      = true;

@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use RepoUpdater\GitHub\Asset;
 use RepoUpdater\GitHub\ProviderInterface;
 use RepoUpdater\GitHub\Release;
+use RepoUpdater\GitHub\ReleaseMetadata;
 use RepoUpdater\Package\Package;
 use RepoUpdater\Package\PackageRegistry;
 use RepoUpdater\Updater\UpdateChecker;
@@ -28,12 +29,12 @@ final class UpdateCheckerTest extends TestCase {
 	/**
 	 * Provider that returns a fixed release and records calls.
 	 */
-	private function provider( ?Release $release, ?\Throwable $error = null ): ProviderInterface {
-		return new class( $release, $error ) implements ProviderInterface {
+	private function provider( ?Release $release, ?\Throwable $error = null, ?ReleaseMetadata $metadata = null ): ProviderInterface {
+		return new class( $release, $error, $metadata ?? new ReleaseMetadata() ) implements ProviderInterface {
 			/** @var array<int, bool> */
 			public array $forced = array();
 
-			public function __construct( private ?Release $release, private ?\Throwable $error ) {
+			public function __construct( private ?Release $release, private ?\Throwable $error, private ReleaseMetadata $metadata ) {
 			}
 
 			public function latest_release( Package $package, bool $force = false ): ?Release {
@@ -46,6 +47,10 @@ final class UpdateCheckerTest extends TestCase {
 
 			public function package_url( Package $package, Release $release ): string {
 				return $release->asset->api_url;
+			}
+
+			public function metadata( Package $package, Release $release ): ReleaseMetadata {
+				return $this->metadata;
 			}
 		};
 	}
@@ -75,6 +80,20 @@ final class UpdateCheckerTest extends TestCase {
 		$this->assertSame( '7.2', $update['tested'] );
 		$this->assertSame( '6.1', $update['requires'] );
 		$this->assertSame( '8.1', $update['requires_php'] );
+	}
+
+	public function test_release_metadata_overrides_the_installed_headers(): void {
+		$metadata = new ReleaseMetadata( '6.8', '', '7.3' );
+
+		$checker = new UpdateChecker( new PackageRegistry(), $this->provider( self::release(), null, $metadata ) );
+		$update  = $checker->filter_plugin_update( false, self::plugin_data( array( 'Tested up to' => '7.2' ) ), 'my-plugin/my-plugin.php' );
+		$this->assertSame( '6.8', $update['requires'] );
+		$this->assertSame( '8.1', $update['requires_php'], 'missing in info.json: installed header' );
+		$this->assertSame( '7.3', $update['tested'] );
+
+		// Already installed: the plugin's own headers are right.
+		$update = $checker->filter_plugin_update( false, self::plugin_data( array( 'Version' => '1.2.0' ) ), 'my-plugin/my-plugin.php' );
+		$this->assertSame( '6.1', $update['requires'] );
 	}
 
 	public function test_returns_update_data_for_managed_theme(): void {

@@ -55,6 +55,7 @@ final class InfoProviderTest extends TestCase {
 		);
 
 		Functions\when( 'get_option' )->justReturn( array() );
+		Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 		Functions\when( 'get_transient' )->alias( fn( string $key ) => $this->transients[ $key ] ?? false );
 		Functions\when( 'set_transient' )->alias(
 			function ( string $key, $value ): bool {
@@ -69,8 +70,11 @@ final class InfoProviderTest extends TestCase {
 		Functions\when( 'esc_html__' )->returnArg();
 	}
 
-	private function queue_github(): void {
+	private function queue_github( bool $with_info = true ): void {
 		$this->client->queue[] = new Response( 200, (string) file_get_contents( __DIR__ . '/../fixtures/github-releases.json' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		if ( $with_info ) {
+			$this->client->queue[] = new Response( 200, '{"requires":"6.5","tested":"7.3"}' );
+		}
 		$this->client->queue[] = new Response( 200, "# My Plugin\n\nDoes **things**. <script>alert(1)</script>" );
 	}
 
@@ -83,7 +87,9 @@ final class InfoProviderTest extends TestCase {
 		$this->assertSame( 'my-plugin', $info->slug );
 		$this->assertSame( '1.2.0', $info->version );
 		$this->assertSame( 'https://github.com/acme/my-plugin', $info->homepage );
-		$this->assertSame( '7.2', $info->tested );
+		$this->assertSame( '7.3', $info->tested, 'from info.json' );
+		$this->assertSame( '6.5', $info->requires );
+		$this->assertSame( '8.1', $info->requires_php, 'from the installed plugin' );
 		$this->assertSame( 'https://api.github.com/repos/acme/my-plugin/releases/assets/30', $info->download_link );
 
 		$this->assertStringContainsString( '<strong>things</strong>', $info->sections['description'] );
@@ -93,8 +99,8 @@ final class InfoProviderTest extends TestCase {
 		$this->assertMatchesRegularExpression( '#<h4>1\.2\.0 &ndash; 2026-12-01</h4>.*<h2>Changes</h2>.*<h4>1\.1\.0#s', $info->sections['changelog'] );
 		$this->assertStringNotContainsString( '2.0.0-beta.1', $info->sections['changelog'] );
 
-		$this->assertSame( 'https://api.github.com/repos/acme/my-plugin/readme', $this->client->requests[1]['url'] );
-		$this->assertSame( 'application/vnd.github.raw+json', $this->client->requests[1]['headers']['Accept'] );
+		$this->assertSame( 'https://api.github.com/repos/acme/my-plugin/readme', $this->client->requests[2]['url'] );
+		$this->assertSame( 'application/vnd.github.raw+json', $this->client->requests[2]['headers']['Accept'] );
 	}
 
 	public function test_readme_is_cached_and_missing_readme_falls_back(): void {
@@ -104,6 +110,7 @@ final class InfoProviderTest extends TestCase {
 		$this->assertCount( 1, $this->client->requests );
 
 		$this->client->queue[] = new Response( 200, (string) file_get_contents( __DIR__ . '/../fixtures/github-releases.json' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->client->queue[] = new Response( 404, '' );
 		$info                  = ( new InfoProvider( $this->registry, $this->provider ) )->information( self::package() );
 		$this->assertStringContainsString( 'github.com/acme/my-plugin', $info->sections['description'] );
 	}
@@ -208,7 +215,8 @@ final class InfoProviderTest extends TestCase {
 	}
 
 	public function test_theme_information(): void {
-		$this->queue_github();
+		// The installed theme is newer than the release, so info.json is not requested.
+		$this->queue_github( false );
 		$registry = new FakeRegistry( array(), array( 'my-theme' => self::theme_data() ) );
 
 		$info = ( new InfoProvider( $registry, $this->provider ) )->filter_themes_api( false, 'theme_information', (object) array( 'slug' => 'my-theme' ) );

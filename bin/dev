@@ -4,6 +4,7 @@
 #   bin/dev composer <args>   composer (composer:2 image, has git/unzip)
 #   bin/dev lint|analyse|test|check
 #                             run the checks on PHP 8.1 (the minimum version)
+#   bin/dev i18n              update the translation files in languages/ from the source
 #   bin/dev php <args>        any php command on PHP 8.1
 #
 # PHP_IMAGE=php:8.4-cli bin/dev test   runs the checks on another PHP version.
@@ -38,6 +39,13 @@ case "$cmd" in
 	lint:fix) run "$php_image" vendor/bin/phpcbf "$@" ;;
 	analyse) run "$php_image" php -d memory_limit=1G vendor/bin/phpstan analyse "$@" ;;
 	test) run "$php_image" vendor/bin/phpunit "$@" ;;
+	i18n)
+		run wordpress:cli sh -euc '
+			wp i18n make-pot . languages/repoupdater.pot --domain=repoupdater --include=repoupdater.php,src --skip-js --headers="{\"Report-Msgid-Bugs-To\":\"https://github.com/muisit/repoupdater/issues\"}"
+			wp i18n update-po languages/repoupdater.pot languages
+			wp i18n make-mo languages
+		'
+		;;
 	check)
 		"$0" lint
 		"$0" analyse

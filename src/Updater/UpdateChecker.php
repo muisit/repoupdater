@@ -10,6 +10,9 @@ declare(strict_types=1);
 namespace RepoUpdater\Updater;
 
 use RepoUpdater\GitHub\ProviderInterface;
+use RepoUpdater\GitHub\Release;
+use RepoUpdater\GitHub\ReleaseMetadata;
+use RepoUpdater\Package\Package;
 use RepoUpdater\Package\PackageRegistry;
 
 /**
@@ -77,15 +80,16 @@ class UpdateChecker {
 			if ( null === $package || null === $release ) {
 				return $update;
 			}
+			$metadata = $this->metadata( $package, $release );
 
 			return array(
 				'slug'         => $package->slug,
 				'version'      => $release->version,
 				'url'          => $package->repo->html_url(),
 				'package'      => $this->provider->package_url( $package, $release ),
-				'tested'       => $package->tested,
-				'requires'     => $package->requires,
-				'requires_php' => $package->requires_php,
+				'tested'       => '' !== $metadata->tested ? $metadata->tested : $package->tested,
+				'requires'     => '' !== $metadata->requires ? $metadata->requires : $package->requires,
+				'requires_php' => '' !== $metadata->requires_php ? $metadata->requires_php : $package->requires_php,
 				'icons'        => array(),
 				'banners'      => array(),
 				'banners_rtl'  => array(),
@@ -120,6 +124,7 @@ class UpdateChecker {
 			if ( null === $package || null === $release ) {
 				return $update;
 			}
+			$metadata = $this->metadata( $package, $release );
 
 			return array(
 				'theme'        => $package->id,
@@ -127,13 +132,25 @@ class UpdateChecker {
 				// Opened by WordPress in an iframe ("View version x details"); GitHub refuses to be framed.
 				'url'          => self::details_url( $package->key() ),
 				'package'      => $this->provider->package_url( $package, $release ),
-				'requires'     => $package->requires,
-				'requires_php' => $package->requires_php,
+				'requires'     => '' !== $metadata->requires ? $metadata->requires : $package->requires,
+				'requires_php' => '' !== $metadata->requires_php ? $metadata->requires_php : $package->requires_php,
 				'translations' => array(),
 			);
 		} catch ( \Throwable $e ) {
 			return $update;
-		}
+		}//end try
+	}
+
+	/**
+	 * Metadata of a release, only fetched when it is an update: for the installed version its own headers are right.
+	 *
+	 * @param Package $package The package.
+	 * @param Release $release The release.
+	 */
+	private function metadata( Package $package, Release $release ): ReleaseMetadata {
+		return version_compare( $release->version, $package->version, '>' )
+			? $this->provider->metadata( $package, $release )
+			: new ReleaseMetadata();
 	}
 
 	/**

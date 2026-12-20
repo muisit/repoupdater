@@ -36,6 +36,7 @@ final class DownloaderTest extends TestCase {
 	private const TOKEN     = 'github_pat_SECRET';
 
 	private FakeClient $client;
+	private InMemoryReleaseCache $cache;
 	private Downloader $downloader;
 
 	/** @var array<string, mixed> */
@@ -46,10 +47,12 @@ final class DownloaderTest extends TestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
-		$this->client    = new FakeClient();
+		$this->client = new FakeClient();
+		$this->cache  = new InMemoryReleaseCache();
+		$this->cache_release( 'acme/my-plugin', 'my-plugin.zip' );
 		$this->constants = array();
 		$tokens          = new TokenVault( fn( string $name ): mixed => $this->constants[ $name ] ?? null );
-		$provider        = new GitHubProvider( $this->client, new InMemoryReleaseCache(), new ReleaseSelector(), $tokens );
+		$provider        = new GitHubProvider( $this->client, $this->cache, new ReleaseSelector(), $tokens );
 		$registry        = new FakeRegistry( array( 'my-plugin/my-plugin.php' => self::plugin_data() ) );
 
 		$this->downloader = new Downloader(
@@ -82,6 +85,36 @@ final class DownloaderTest extends TestCase {
 			}
 		}
 		parent::tearDown();
+	}
+
+	/**
+	 * Puts a release with this zip (asset 30) in the cache, optionally with a .sha256 asset (32).
+	 */
+	private function cache_release( string $repo, string $zip, bool $checksum = false, int $zip_id = 30 ): void {
+		$assets = array(
+			array(
+				'id'   => $zip_id,
+				'name' => $zip,
+			),
+		);
+		if ( $checksum ) {
+			$assets[] = array(
+				'id'   => 32,
+				'name' => $zip . '.sha256',
+			);
+		}
+		$this->cache->entries[ $repo ] = array(
+			'releases'    => array(
+				array(
+					'tag'    => 'v1.2.0',
+					'assets' => $assets,
+				),
+			),
+			'etag'        => '',
+			'fresh_until' => time() + 1000,
+			'checked_at'  => time(),
+			'error'       => '',
+		);
 	}
 
 	private function hook_extra(): array {
@@ -210,10 +243,54 @@ final class DownloaderTest extends TestCase {
 		$this->assertFileDoesNotExist( $this->files[0] );
 	}
 
+	public function test_matching_checksum(): void {
+		$this->constants['REPOUPDATER_GITHUB_TOKEN'] = self::TOKEN;
+		$this->cache_release( 'acme/my-plugin', 'my-plugin.zip', true );
+		$this->client->queue[] = new Response( 302, '', array( 'location' => self::SIGNED ) );
+		$this->client->queue[] = new Response( 200, self::ZIP );
+		$this->client->queue[] = new Response( 302, '', array( 'location' => self::SIGNED ) );
+		$this->client->queue[] = new Response( 200, hash( 'sha256', self::ZIP ) . "  my-plugin.zip\n" );
+
+		$this->assertIsString( $this->downloader->filter_download( false, self::ASSET_URL, null, $this->hook_extra() ) );
+		$this->assertSame( 'https://api.github.com/repos/acme/my-plugin/releases/assets/32', $this->client->requests[2]['url'] );
+		$this->assert_token_only_sent_to_api();
+	}
+
+	public function test_wrong_checksum_stops_the_update(): void {
+		$this->cache_release( 'acme/my-plugin', 'my-plugin.zip', true );
+		$this->client->queue[] = new Response( 200, self::ZIP );
+		$this->client->queue[] = new Response( 200, hash( 'sha256', 'something else' ) );
+
+		$result = $this->downloader->filter_download( false, self::ASSET_URL, null, $this->hook_extra() );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertStringContainsString( 'does not match', $result->get_error_message() );
+		$this->assertFileDoesNotExist( $this->files[0] );
+	}
+
+	public function test_unavailable_checksum_stops_the_update(): void {
+		$this->cache_release( 'acme/my-plugin', 'my-plugin.zip', true );
+		$this->client->queue[] = new Response( 200, self::ZIP );
+		$this->client->queue[] = new Response( 500, '' );
+
+		$this->assertInstanceOf( \WP_Error::class, $this->downloader->filter_download( false, self::ASSET_URL, null, $this->hook_extra() ) );
+		$this->assertFileDoesNotExist( $this->files[0] );
+	}
+
+	public function test_asset_of_an_unknown_release_stops_the_update(): void {
+		$this->client->queue[] = new Response( 200, self::ZIP );
+
+		$result = $this->downloader->filter_download( false, 'https://api.github.com/repos/acme/my-plugin/releases/assets/99', null, $this->hook_extra() );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertStringContainsString( 'cannot be verified', $result->get_error_message() );
+	}
+
 	public function test_theme_download(): void {
+		$this->cache_release( 'acme/my-theme', 'my-theme.zip', false, 7 );
 		$downloader            = new Downloader(
 			new FakeRegistry( array(), array( 'my-theme' => self::theme_data() ) ),
-			new GitHubProvider( $this->client, new InMemoryReleaseCache(), new ReleaseSelector(), new TokenVault( static fn(): mixed => null ) ),
+			new GitHubProvider( $this->client, $this->cache, new ReleaseSelector(), new TokenVault( static fn(): mixed => null ) ),
 			$this->client,
 			function (): string {
 				$file          = (string) tempnam( sys_get_temp_dir(), 'ru-dl-' );
@@ -249,15 +326,5 @@ final class DownloaderTest extends TestCase {
 		$this->assertSame( 'acme/my-plugin', Downloader::repo_from_asset_url( self::ASSET_URL )?->full_name() );
 		$this->assertNull( Downloader::repo_from_asset_url( self::ASSET_URL . '?x=1' ) );
 		$this->assertNull( Downloader::repo_from_asset_url( 'https://api.github.com.evil.example/repos/acme/my-plugin/releases/assets/30' ) );
-	}
-
-	public function test_headers_for_host(): void {
-		$api = array(
-			'Authorization' => 'Bearer x',
-			'Accept'        => 'application/octet-stream',
-		);
-
-		$this->assertSame( $api, Downloader::headers_for_host( 'api.github.com', $api ) );
-		$this->assertSame( array( 'Accept' => 'application/octet-stream' ), Downloader::headers_for_host( 'objects.githubusercontent.com', $api ) );
 	}
 }

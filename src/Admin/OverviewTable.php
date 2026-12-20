@@ -11,6 +11,7 @@ namespace RepoUpdater\Admin;
 
 use RepoUpdater\GitHub\GitHubProvider;
 use RepoUpdater\Package\Package;
+use RepoUpdater\Updater\PackageStatus;
 
 if ( ! class_exists( '\WP_List_Table' ) ) {
 	require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
@@ -142,26 +143,19 @@ class OverviewTable extends \WP_List_Table {
 	 * @param Package $item Row.
 	 */
 	private function status( Package $item ): string {
-		$status = $this->provider->status( $item->repo );
-		if ( null !== $status && '' !== $status['error'] ) {
-			return sprintf( '<span class="repoupdater-status repoupdater-status--error">%s</span>', esc_html( $status['error'] ) );
-		}
-		if ( null === $status ) {
-			return esc_html__( 'Not checked yet', 'repoupdater' );
-		}
-		$release = $this->provider->cached_release( $item );
-		if ( null === $release ) {
-			return sprintf( '<span class="repoupdater-status repoupdater-status--warning">%s</span>', esc_html__( 'No installable release (a release with a zip asset) found', 'repoupdater' ) );
-		}
-		if ( version_compare( $release->version, $item->version, '>' ) ) {
-			return sprintf(
+		$status = $this->provider->package_status( $item );
+		return match ( $status->state ) {
+			PackageStatus::ERROR      => sprintf( '<span class="repoupdater-status repoupdater-status--error">%s</span>', esc_html( $status->error ) ),
+			PackageStatus::UNCHECKED  => esc_html__( 'Not checked yet', 'repoupdater' ),
+			PackageStatus::NO_RELEASE => sprintf( '<span class="repoupdater-status repoupdater-status--warning">%s</span>', esc_html__( 'No installable release (a release with a zip asset) found', 'repoupdater' ) ),
+			PackageStatus::UPDATE     => sprintf(
 				'<span class="repoupdater-status repoupdater-status--update">%1$s</span> <a href="%2$s">%3$s</a>',
 				esc_html__( 'Update available', 'repoupdater' ),
 				esc_url( self_admin_url( 'update-core.php' ) ),
 				esc_html__( 'Go to updates', 'repoupdater' )
-			);
-		}
-		return sprintf( '<span class="repoupdater-status repoupdater-status--ok">%s</span>', esc_html__( 'Up to date', 'repoupdater' ) );
+			),
+			default                   => sprintf( '<span class="repoupdater-status repoupdater-status--ok">%s</span>', esc_html__( 'Up to date', 'repoupdater' ) ),
+		};
 	}
 
 	/**

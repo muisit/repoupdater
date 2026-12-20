@@ -146,10 +146,10 @@ class TokenVault {
 		$scope = self::normalize_scope( $scope );
 		$token = trim( $token );
 		if ( ! self::is_valid_scope( $scope ) ) {
-			throw new \InvalidArgumentException( 'Invalid scope; use "owner/repo", "owner" or an empty string.' );
+			throw new \InvalidArgumentException( __( 'Invalid scope; use "owner/repo", "owner" or an empty string.', 'repoupdater' ) );
 		}
 		if ( ! self::is_valid_token( $token ) ) {
-			throw new \InvalidArgumentException( 'Invalid token.' );
+			throw new \InvalidArgumentException( __( 'Invalid token.', 'repoupdater' ) );
 		}
 
 		$nonce  = random_bytes( SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES );
@@ -307,7 +307,7 @@ class TokenVault {
 			$salt     = ( $this->constant )( 'SECURE_AUTH_SALT' );
 			if ( ! is_string( $auth_key ) || ! is_string( $salt ) || strlen( $auth_key . $salt ) < 32
 				|| str_contains( $auth_key . $salt, 'put your unique phrase here' ) ) {
-				throw new \RuntimeException( 'No encryption key: define REPOUPDATER_KEY or set unique AUTH_KEY and SECURE_AUTH_SALT values in wp-config.php.' );
+				throw new \RuntimeException( __( 'No encryption key: define REPOUPDATER_KEY or set unique AUTH_KEY and SECURE_AUTH_SALT values in wp-config.php.', 'repoupdater' ) );
 			}
 			$secret = $auth_key . '|' . $salt;
 		}

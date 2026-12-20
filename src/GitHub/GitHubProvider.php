@@ -12,11 +12,13 @@ namespace RepoUpdater\GitHub;
 use RepoUpdater\Http\Client;
 use RepoUpdater\Http\HttpException;
 use RepoUpdater\Http\Response;
+use RepoUpdater\Http\TokenSafeClient;
 use RepoUpdater\Package\Package;
 use RepoUpdater\Package\RepoUrl;
 use RepoUpdater\Storage\Log;
 use RepoUpdater\Storage\ReleaseCache;
 use RepoUpdater\Storage\TokenVault;
+use RepoUpdater\Updater\PackageStatus;
 
 /**
  * GitHub update source with caching, conditional requests and rate-limit handling.
@@ -38,6 +40,32 @@ class GitHubProvider implements ProviderInterface {
 	private const PER_PAGE = 30;
 
 	/**
+	 * How long info.json is kept. Asset ids are never reused, so its contents cannot change.
+	 */
+	private const METADATA_TTL = 30 * 86400;
+
+	/**
+	 * HTTP client that never sends the token outside api.github.com.
+	 *
+	 * @var TokenSafeClient
+	 */
+	private readonly TokenSafeClient $http;
+
+	/**
+	 * Repositories whose release list was downloaded (not cached or unchanged) in this request.
+	 *
+	 * @var array<string, true>
+	 */
+	private array $downloaded = array();
+
+	/**
+	 * Packages for which releases without a zip were already logged in this request.
+	 *
+	 * @var array<string, true>
+	 */
+	private array $reported = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @param Client          $client   HTTP client.
@@ -47,12 +75,13 @@ class GitHubProvider implements ProviderInterface {
 	 * @param Log|null        $log      Activity log.
 	 */
 	public function __construct(
-		private readonly Client $client,
+		Client $client,
 		private readonly ReleaseCache $cache,
 		private readonly ReleaseSelector $selector,
 		private readonly TokenVault $tokens,
 		private readonly ?Log $log = null
 	) {
+		$this->http = new TokenSafeClient( $client );
 	}
 
 	/**
@@ -62,7 +91,7 @@ class GitHubProvider implements ProviderInterface {
 	 */
 	public function cached_release( Package $package ): ?Release {
 		$entry = $this->cache->get( $package->repo );
-		return null === $entry ? null : $this->selector->select( $entry['releases'], $package );
+		return null === $entry ? null : $this->select( $entry['releases'], $package );
 	}
 
 	/**
@@ -80,6 +109,26 @@ class GitHubProvider implements ProviderInterface {
 			'checked_at' => $entry['checked_at'],
 			'error'      => $entry['error'],
 		);
+	}
+
+	/**
+	 * Returns the result of the last check of a package, without calling GitHub.
+	 *
+	 * @param Package $package The package.
+	 */
+	public function package_status( Package $package ): PackageStatus {
+		$status = $this->status( $package->repo );
+		if ( null === $status ) {
+			return new PackageStatus( PackageStatus::UNCHECKED );
+		}
+		$latest = $this->cached_release( $package );
+		$state  = match ( true ) {
+			'' !== $status['error'] => PackageStatus::ERROR,
+			null === $latest        => PackageStatus::NO_RELEASE,
+			version_compare( $latest->version, $package->version, '>' ) => PackageStatus::UPDATE,
+			default                 => PackageStatus::CURRENT,
+		};
+		return new PackageStatus( $state, $latest, $status['checked_at'], $status['error'] );
 	}
 
 	/**
@@ -108,7 +157,7 @@ class GitHubProvider implements ProviderInterface {
 		$readme = '';
 		$ttl    = $this->ttl();
 		try {
-			$response = $this->client->get( $repo->api_url( 'readme' ), $this->api_headers( $repo, 'application/vnd.github.raw+json' ) );
+			$response = $this->http->get( $repo->api_url( 'readme' ), $this->api_headers( $repo, 'application/vnd.github.raw+json' ) );
 			if ( 200 === $response->status ) {
 				$readme = $response->body;
 			} elseif ( 404 !== $response->status ) {
@@ -139,25 +188,27 @@ class GitHubProvider implements ProviderInterface {
 			'Authorization'        => 'Bearer ' . $token,
 		);
 		$url      = null === $repo ? 'https://api.github.com/rate_limit' : $repo->api_url();
-		$response = $this->client->get( $url, $headers, array( 'redirection' => 0 ) );
+		$response = $this->http->get( $url, $headers );
 
 		if ( 401 === $response->status ) {
-			throw new HttpException( 'GitHub rejected the token (HTTP 401); it may be expired, revoked or mistyped.' );
+			throw new HttpException( __( 'GitHub rejected the token (HTTP 401); it may be expired, revoked or mistyped.', 'repoupdater' ) );
 		}
 		if ( null !== $repo && 404 === $response->status ) {
-			throw new HttpException( sprintf( 'The token is valid, but has no access to %s.', $repo->full_name() ) );
+			/* translators: %s: repository. */
+			throw new HttpException( sprintf( __( 'The token is valid, but has no access to %s.', 'repoupdater' ), $repo->full_name() ) );
 		}
 		if ( 200 !== $response->status ) {
-			throw new HttpException( sprintf( 'Unexpected response from GitHub: HTTP %d.', $response->status ) );
+			/* translators: %d: HTTP status code. */
+			throw new HttpException( sprintf( __( 'Unexpected response from GitHub: HTTP %d.', 'repoupdater' ), $response->status ) );
 		}
 
 		$remaining = $response->header( 'x-ratelimit-remaining' );
 		$limit     = $response->header( 'x-ratelimit-limit' );
-		$rate      = '' !== $remaining && '' !== $limit ? sprintf( ' %s of %s API requests left this hour.', $remaining, $limit ) : '';
+		$rate      = '' !== $remaining && '' !== $limit ? ' ' . sprintf( /* translators: 1: requests left, 2: limit. */ __( '%1$s of %2$s API requests left this hour.', 'repoupdater' ), $remaining, $limit ) : '';
 
 		return null === $repo
-			? 'The token works.' . $rate
-			: sprintf( 'The token works and can read %s.', $repo->full_name() ) . $rate;
+			? __( 'The token works.', 'repoupdater' ) . $rate
+			: sprintf( /* translators: %s: repository. */ __( 'The token works and can read %s.', 'repoupdater' ), $repo->full_name() ) . $rate;
 	}
 
 	/**
@@ -170,7 +221,143 @@ class GitHubProvider implements ProviderInterface {
 	 * @param Release $release The release.
 	 */
 	public function package_url( Package $package, Release $release ): string {
-		return '' !== $release->asset->api_url ? $release->asset->api_url : $release->asset->download_url;
+		return self::asset_url( $package->repo, $release->asset );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param Package $package The package.
+	 * @param Release $release The release.
+	 */
+	public function metadata( Package $package, Release $release ): ReleaseMetadata {
+		if ( null === $release->info ) {
+			return new ReleaseMetadata();
+		}
+
+		$key    = 'repoupdater_info_' . md5( self::asset_url( $package->repo, $release->info ) );
+		$cached = get_transient( $key );
+		if ( is_string( $cached ) ) {
+			return ReleaseMetadata::from_json( $cached ) ?? new ReleaseMetadata();
+		}
+		if ( $this->cache->blocked_until() > time() ) {
+			return new ReleaseMetadata();
+		}
+
+		try {
+			$json     = $this->asset_body( $package->repo, $release->info );
+			$metadata = ReleaseMetadata::from_json( $json );
+			if ( null === $metadata ) {
+				$this->log?->error( $package->repo->full_name(), self::invalid_info_message( $release ) );
+			}
+			set_transient( $key, $json, self::METADATA_TTL );
+			return $metadata ?? new ReleaseMetadata();
+		} catch ( HttpException $e ) {
+			$this->log?->error( $package->repo->full_name(), $e->getMessage() );
+			// An empty object: no metadata until the next attempt.
+			set_transient( $key, '{}', self::ERROR_RETRY );
+			return new ReleaseMetadata();
+		}
+	}
+
+	/**
+	 * Returns the SHA-256 checksums the zip of a release must match, from info.json and "<zip>.sha256".
+	 *
+	 * Always asks GitHub. Throws when a checksum may exist but cannot be read: the installation must not go on
+	 * unverified then.
+	 *
+	 * @param Package $package The package.
+	 * @param Release $release The release.
+	 * @return array<int, string> Lower-case hex checksums; empty when the release has none.
+	 * @throws HttpException When info.json or the checksum file cannot be read.
+	 */
+	public function checksums( Package $package, Release $release ): array {
+		$checksums = array();
+
+		if ( null !== $release->info ) {
+			$metadata = ReleaseMetadata::from_json( $this->asset_body( $package->repo, $release->info ) );
+			if ( null === $metadata ) {
+				throw new HttpException( self::invalid_info_message( $release ) );
+			}
+			if ( '' !== $metadata->sha256 ) {
+				$checksums[] = $metadata->sha256;
+			}
+		}
+
+		if ( null !== $release->checksum ) {
+			// "<hash>" or the output of sha256sum: "<hash>  <file>".
+			$checksum = strtolower( (string) strtok( trim( $this->asset_body( $package->repo, $release->checksum ) ), " \t\r\n" ) );
+			// A leading backslash is how sha256sum marks an escaped file name.
+			$checksums[] = ltrim( $checksum, '\\' );
+		}
+
+		foreach ( $checksums as $checksum ) {
+			if ( 1 !== preg_match( '/^[0-9a-f]{64}$/', $checksum ) ) {
+				/* translators: %s: release tag. */
+				throw new HttpException( sprintf( __( 'Release %s has an invalid SHA-256 checksum.', 'repoupdater' ), $release->tag ) );
+			}
+		}
+		return $checksums;
+	}
+
+	/**
+	 * Finds the release a zip asset belongs to, among those RepoUpdater would offer for the package.
+	 *
+	 * @param Package $package  The package.
+	 * @param int     $asset_id Asset id.
+	 */
+	public function release_for_asset( Package $package, int $asset_id ): ?Release {
+		// First the offered release, which can come from the repoupdater/release filter.
+		$latest = $this->latest_release( $package );
+		if ( null !== $latest && $latest->asset->id === $asset_id ) {
+			return $latest;
+		}
+		foreach ( $this->selector->eligible( $this->releases( $package->repo ), $package ) as $release ) {
+			if ( $release->asset->id === $asset_id ) {
+				return $release;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Download URL of an asset.
+	 *
+	 * Built from the package's own repository, so it also works when GitHub reports the
+	 * repository under a new name (GitHub redirects the old one).
+	 *
+	 * @param RepoUrl $repo  Repository.
+	 * @param Asset   $asset Asset.
+	 */
+	private static function asset_url( RepoUrl $repo, Asset $asset ): string {
+		return $asset->id > 0 ? $repo->api_url( 'releases/assets/' . $asset->id ) : $asset->download_url;
+	}
+
+	/**
+	 * Downloads a small text asset.
+	 *
+	 * @param RepoUrl $repo  Repository.
+	 * @param Asset   $asset Asset.
+	 * @throws HttpException When it cannot be downloaded.
+	 */
+	private function asset_body( RepoUrl $repo, Asset $asset ): string {
+		$response = $this->http->get( self::asset_url( $repo, $asset ), $this->api_headers( $repo, 'application/octet-stream' ) );
+		$this->assert_not_rate_limited( $response, time() );
+		if ( 200 !== $response->status ) {
+			/* translators: 1: file name, 2: HTTP status code. */
+			throw new HttpException( sprintf( __( 'Could not download %1$s from GitHub: HTTP %2$d.', 'repoupdater' ), $asset->name, $response->status ) );
+		}
+		return $response->body;
+	}
+
+	/**
+	 * Message for an info.json that is not a JSON object.
+	 *
+	 * @param Release $release The release.
+	 */
+	private static function invalid_info_message( Release $release ): string {
+		/* translators: %s: release tag. */
+		return sprintf( __( 'The info.json of release %s is not valid JSON.', 'repoupdater' ), $release->tag );
 	}
 
 	/**
@@ -201,7 +388,28 @@ class GitHubProvider implements ProviderInterface {
 	 * @param bool    $force   Bypass the freshness of the cache.
 	 */
 	public function latest_release( Package $package, bool $force = false ): ?Release {
-		$release = $this->selector->select( $this->releases( $package->repo, $force ), $package );
+		$releases = $this->releases( $package->repo, $force );
+
+		// Once per change on GitHub, not on every check.
+		if ( isset( $this->downloaded[ $package->repo->key() ] ) && ! isset( $this->reported[ $package->key() ] ) ) {
+			$this->reported[ $package->key() ] = true;
+			foreach ( $this->selector->without_asset( $releases, $package ) as $tag ) {
+				/* translators: 1: release tag, 2: plugin or theme name. */
+				$this->log?->info( $package->repo->full_name(), sprintf( __( 'Skipped release %1$s: it has no matching zip for %2$s.', 'repoupdater' ), $tag, $package->name ) );
+			}
+		}
+
+		return $this->select( $releases, $package );
+	}
+
+	/**
+	 * Picks the release to offer from a release list.
+	 *
+	 * @param array<int, array<string, mixed>> $releases Normalized releases.
+	 * @param Package                          $package  The package.
+	 */
+	private function select( array $releases, Package $package ): ?Release {
+		$release = $this->selector->select( $releases, $package );
 
 		/**
 		 * Filters the release RepoUpdater offers for a package.
@@ -241,7 +449,7 @@ class GitHubProvider implements ProviderInterface {
 		}
 
 		try {
-			$response = $this->client->get( $repo->api_url( 'releases?per_page=' . self::PER_PAGE ), $headers );
+			$response = $this->http->get( $repo->api_url( 'releases?per_page=' . self::PER_PAGE ), $headers );
 			return $this->handle_response( $repo, $response, $entry, $now );
 		} catch ( HttpException $e ) {
 			return $this->record_error( $repo, $entry, $now, $e->getMessage() );
@@ -274,40 +482,37 @@ class GitHubProvider implements ProviderInterface {
 			$entry['checked_at']  = $now;
 			$entry['error']       = '';
 			$this->cache->set( $repo, $entry );
-			$this->log?->debug( $repo->full_name(), 'Checked GitHub: no changes.' );
+			$this->log?->debug( $repo->full_name(), __( 'Checked GitHub: no changes.', 'repoupdater' ) );
 			return $entry['releases'];
 		}
 
-		if ( 403 === $response->status || 429 === $response->status ) {
-			$until = $this->rate_limit_reset( $response, $now );
-			if ( null !== $until ) {
-				$this->cache->block_until( $until );
-				throw new HttpException( sprintf( 'GitHub rate limit reached; retrying after %s UTC.', gmdate( 'Y-m-d H:i', $until ) ) );
-			}
-		}
+		$this->assert_not_rate_limited( $response, $now );
 
 		if ( 401 === $response->status ) {
-			throw new HttpException( 'GitHub rejected the token (HTTP 401); it may be expired or revoked.' );
+			throw new HttpException( __( 'GitHub rejected the token (HTTP 401); it may be expired or revoked.', 'repoupdater' ) );
 		}
 
 		if ( 404 === $response->status ) {
 			throw new HttpException(
 				null === $this->tokens->token_for( $repo )
-					? 'Repository not found, or it is private and needs a token.'
-					: 'Repository not found, or the token has no access to it.'
+					? __( 'Repository not found, or it is private and needs a token.', 'repoupdater' )
+					: __( 'Repository not found, or the token has no access to it.', 'repoupdater' )
 			);
 		}
 
 		if ( 200 !== $response->status ) {
-			throw new HttpException( sprintf( 'Unexpected response from GitHub: HTTP %d.', $response->status ) );
+			/* translators: %d: HTTP status code. */
+			throw new HttpException( sprintf( __( 'Unexpected response from GitHub: HTTP %d.', 'repoupdater' ), $response->status ) );
 		}
 
 		$data = json_decode( $response->body, true );
 		if ( ! is_array( $data ) || ! array_is_list( $data ) ) {
-			throw new HttpException( 'GitHub returned an invalid release list.' );
+			throw new HttpException( __( 'GitHub returned an invalid release list.', 'repoupdater' ) );
 		}
 
 		$releases = self::normalize_releases( $data );
+
+		$this->downloaded[ $repo->key() ] = true;
 		$this->cache->set(
 			$repo,
 			array(
@@ -318,7 +523,8 @@ class GitHubProvider implements ProviderInterface {
 				'error'       => '',
 			)
 		);
-		$this->log?->info( $repo->full_name(), sprintf( 'Checked GitHub: %d release(s).', count( $releases ) ) );
+		/* translators: %d: number of releases. */
+		$this->log?->info( $repo->full_name(), sprintf( __( 'Checked GitHub: %d release(s).', 'repoupdater' ), count( $releases ) ) );
 		return $releases;
 	}
 
@@ -346,6 +552,25 @@ class GitHubProvider implements ProviderInterface {
 		$this->log?->error( $repo->full_name(), $message );
 
 		return $entry['releases'];
+	}
+
+	/**
+	 * Stops and blocks further API requests when a response says we reached the rate limit.
+	 *
+	 * @param Response $response API response.
+	 * @param int      $now      Current time.
+	 * @throws HttpException When the rate limit was reached.
+	 */
+	private function assert_not_rate_limited( Response $response, int $now ): void {
+		if ( 403 !== $response->status && 429 !== $response->status ) {
+			return;
+		}
+		$until = $this->rate_limit_reset( $response, $now );
+		if ( null !== $until ) {
+			$this->cache->block_until( $until );
+			/* translators: %s: date and time. */
+			throw new HttpException( sprintf( __( 'GitHub rate limit reached; retrying after %s UTC.', 'repoupdater' ), gmdate( 'Y-m-d H:i', $until ) ) );
+		}
 	}
 
 	/**

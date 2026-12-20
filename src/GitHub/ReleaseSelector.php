@@ -22,6 +22,16 @@ final class ReleaseSelector {
 	private const VERSION_PATTERN = '/^\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.+-]+)?$/';
 
 	/**
+	 * Optional asset with metadata, see ReleaseMetadata.
+	 */
+	public const INFO_ASSET = 'info.json';
+
+	/**
+	 * Appended to the zip's name: optional asset with its SHA-256.
+	 */
+	public const CHECKSUM_SUFFIX = '.sha256';
+
+	/**
 	 * Returns the highest-versioned release that fits the package's channel and has a matching zip asset.
 	 *
 	 * @param array<int, array<string, mixed>> $releases Normalized releases (see GitHubProvider::normalize_releases()).
@@ -42,18 +52,61 @@ final class ReleaseSelector {
 	 */
 	public function eligible( array $releases, Package $package ): array {
 		$eligible = array();
+		foreach ( self::candidates( $releases, $package ) as $candidate ) {
+			$data  = $candidate['data'];
+			$asset = self::match_asset( $candidate['assets'], $package );
+			if ( null === $asset ) {
+				continue;
+			}
 
+			$eligible[] = new Release(
+				$candidate['version'],
+				(string) ( $data['tag'] ?? '' ),
+				! empty( $data['prerelease'] ),
+				(string) ( $data['html_url'] ?? '' ),
+				(string) ( $data['body'] ?? '' ),
+				(string) ( $data['published_at'] ?? '' ),
+				$asset,
+				self::asset_by_name( $candidate['assets'], self::INFO_ASSET ),
+				self::asset_by_name( $candidate['assets'], $asset->name . self::CHECKSUM_SUFFIX )
+			);
+		}
+
+		usort( $eligible, static fn( Release $a, Release $b ): int => version_compare( $b->version, $a->version ) );
+		return $eligible;
+	}
+
+	/**
+	 * Returns the tags of releases newer than the installed version that are skipped for lack of a matching zip.
+	 *
+	 * @param array<int, array<string, mixed>> $releases Normalized releases.
+	 * @param Package                          $package  The package.
+	 * @return array<int, string>
+	 */
+	public function without_asset( array $releases, Package $package ): array {
+		$tags = array();
+		foreach ( self::candidates( $releases, $package ) as $candidate ) {
+			if ( version_compare( $candidate['version'], $package->version, '>' ) && null === self::match_asset( $candidate['assets'], $package ) ) {
+				$tags[] = (string) ( $candidate['data']['tag'] ?? '' );
+			}
+		}
+		return $tags;
+	}
+
+	/**
+	 * Releases that fit the package's channel and have a version, whatever their assets.
+	 *
+	 * @param array<int, array<string, mixed>> $releases Normalized releases.
+	 * @param Package                          $package  The package.
+	 * @return array<int, array{version: string, data: array<string, mixed>, assets: array<int, Asset>}>
+	 */
+	private static function candidates( array $releases, Package $package ): array {
+		$candidates = array();
 		foreach ( $releases as $data ) {
-			if ( ! empty( $data['draft'] ) ) {
+			if ( ! empty( $data['draft'] ) || ( ! empty( $data['prerelease'] ) && Package::CHANNEL_BETA !== $package->channel ) ) {
 				continue;
 			}
-			$prerelease = ! empty( $data['prerelease'] );
-			if ( $prerelease && Package::CHANNEL_BETA !== $package->channel ) {
-				continue;
-			}
-
-			$tag     = (string) ( $data['tag'] ?? '' );
-			$version = self::version_from_tag( $tag );
+			$version = self::version_from_tag( (string) ( $data['tag'] ?? '' ) );
 			if ( null === $version ) {
 				continue;
 			}
@@ -64,24 +117,28 @@ final class ReleaseSelector {
 					$assets[] = Asset::from_array( $asset );
 				}
 			}
-			$asset = self::match_asset( $assets, $package );
-			if ( null === $asset ) {
-				continue;
-			}
-
-			$eligible[] = new Release(
-				$version,
-				$tag,
-				$prerelease,
-				(string) ( $data['html_url'] ?? '' ),
-				(string) ( $data['body'] ?? '' ),
-				(string) ( $data['published_at'] ?? '' ),
-				$asset
+			$candidates[] = array(
+				'version' => $version,
+				'data'    => $data,
+				'assets'  => $assets,
 			);
 		}//end foreach
+		return $candidates;
+	}
 
-		usort( $eligible, static fn( Release $a, Release $b ): int => version_compare( $b->version, $a->version ) );
-		return $eligible;
+	/**
+	 * Finds an asset by its exact name (case-insensitive).
+	 *
+	 * @param array<int, Asset> $assets Release assets.
+	 * @param string            $name   File name.
+	 */
+	private static function asset_by_name( array $assets, string $name ): ?Asset {
+		foreach ( $assets as $asset ) {
+			if ( strtolower( $asset->name ) === strtolower( $name ) ) {
+				return $asset;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -100,7 +157,7 @@ final class ReleaseSelector {
 	/**
 	 * Finds the zip asset for a package.
 	 *
-	 * With a Release Asset pattern: the first asset (by name) that matches it.
+	 * With a Release Asset pattern: the first .zip asset (by name) that matches it.
 	 * Without: "<slug>.zip", or else the only .zip asset in the release.
 	 *
 	 * @param array<int, Asset> $assets  Release assets.
@@ -109,10 +166,18 @@ final class ReleaseSelector {
 	public static function match_asset( array $assets, Package $package ): ?Asset {
 		usort( $assets, static fn( Asset $a, Asset $b ): int => strcmp( $a->name, $b->name ) );
 
-		if ( null !== $package->asset_pattern ) {
-			$regex = self::pattern_to_regex( $package->asset_pattern );
+		/**
+		 * Filters the file name pattern (with * and ?) of the release asset to install.
+		 *
+		 * @param string|null $pattern The Release Asset header, or null for the default.
+		 * @param Package     $package The package.
+		 */
+		$pattern = apply_filters( 'repoupdater/asset_pattern', $package->asset_pattern, $package );
+
+		if ( is_string( $pattern ) && '' !== $pattern ) {
+			$regex = self::pattern_to_regex( $pattern );
 			foreach ( $assets as $asset ) {
-				if ( 1 === preg_match( $regex, $asset->name ) ) {
+				if ( str_ends_with( strtolower( $asset->name ), '.zip' ) && 1 === preg_match( $regex, $asset->name ) ) {
 					return $asset;
 				}
 			}

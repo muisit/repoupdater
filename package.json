@@ -12,7 +12,8 @@
 		"env:destroy": "wp-env destroy",
 		"smoke": "bash bin/smoke-test.sh",
 		"e2e": "bash bin/e2e-test.sh",
-		"e2e:ui": "python3 tests/e2e/build-fixtures.py && python3 tests/e2e/ui_test.py"
+		"e2e:ui": "python3 tests/e2e/build-fixtures.py && python3 tests/e2e/ui_test.py",
+		"e2e:self-update": "bash bin/self-update-test.sh"
 	},
 	"devDependencies": {
 		"@wordpress/env": "^12.4.1"

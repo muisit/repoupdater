@@ -14,3 +14,7 @@
 /phpstan.neon.dist export-ignore
 /phpunit.xml.dist export-ignore
 /PLAN.md export-ignore
+/composer.json export-ignore
+/composer.lock export-ignore
+
+*.mo binary

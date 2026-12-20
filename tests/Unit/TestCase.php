@@ -22,6 +22,7 @@ abstract class TestCase extends PHPUnitTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		Monkey\Functions\when( '__' )->returnArg();
 	}
 
 	protected function tearDown(): void {

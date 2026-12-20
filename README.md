@@ -2,7 +2,10 @@
 
 WordPress plugin to update your own plugins and themes from GitHub releases instead of wordpress.org.
 
-> Under development. See [PLAN.md](PLAN.md) for the design and roadmap.
+See [PLAN.md](PLAN.md) for the design (in Dutch). The admin screens are available in English and Dutch.
+
+Install `repoupdater.zip` from the [latest release](https://github.com/muisit/repoupdater/releases/latest).
+After that, RepoUpdater updates itself the same way it updates your own plugins.
 
 ## Requirements
 
@@ -35,11 +38,58 @@ Update URI: https://github.com/acme/my-theme
 
 Optional headers: `Release Asset: my-plugin-*.zip` (which asset to install; default
 `my-plugin.zip` / `my-theme.zip` or the only zip) and `Update Channel: beta` (also offer
-pre-releases).
+releases that are marked as pre-release on GitHub).
 
 The zip may contain the files in a folder with any name (e.g. `my-plugin-1.2.3/`) or
 directly in its root; RepoUpdater installs them in the existing folder. It must contain the
 plugin's main file, or a theme's `style.css`.
+
+### Requirements and checksums
+
+A release can have two more assets. Both are optional, but recommended:
+
+- `info.json` tells WordPress the requirements of the *new* version, so it does not offer an
+  update the site cannot run. Without it, the headers of the installed version are used.
+
+  ```json
+  {
+      "requires": "6.5",
+      "requires_php": "8.2",
+      "tested": "7.2",
+      "sha256": "<SHA-256 of the zip>"
+  }
+  ```
+
+- `<zip name>.sha256`, such as `my-plugin.zip.sha256`: the output of `sha256sum my-plugin.zip`.
+
+If a release has a checksum, in either file or both, RepoUpdater verifies the zip before
+installing it. It refuses the update when a checksum does not match or cannot be read.
+A checksum detects damaged or mixed-up files; it does not protect against someone who can
+change your releases, since they can change the checksum as well.
+
+### Releasing your own plugins and themes
+
+The release workflow of this repository is also a template. It builds the zip, `info.json` and
+the checksum, and publishes them as a GitHub release when you push a version tag:
+
+1. Copy [.github/workflows/release.yml](.github/workflows/release.yml) and
+   [bin/build-release.sh](bin/build-release.sh) (keep it executable) to your repository.
+2. In `release.yml`, set `SLUG` to the folder name of your plugin or theme if the repository has
+   another name, and remove the `ci` job (and `needs: ci`) if you have no `ci.yml` that can be
+   called.
+3. List files that do not belong in the zip in `.gitattributes`, such as
+   `/tests export-ignore`, `/bin export-ignore` and `/.github export-ignore`.
+4. Change the `Version` header, commit, and push a tag with the same version:
+
+   ```bash
+   git tag v1.2.3 && git push origin v1.2.3
+   ```
+
+A version with a hyphen, such as `v2.0.0-beta.1`, becomes a pre-release for the beta channel.
+If there is a `composer.json`, its packages are installed without dev packages. For another
+build, such as npm, set `BUILD_COMMAND` and `BUILD_PATHS`; see the top of `build-release.sh`.
+
+If you publish releases by hand, upload all files while the release is still a draft.
 
 ### Private repositories
 
@@ -76,6 +126,28 @@ downloads to.
 the release notes, instead of asking wordpress.org. On the Themes screen, a theme's details
 show "Updates via GitHub" with a link to the repository.
 
+### WP-CLI
+
+```bash
+wp repoupdater list                       # managed plugins and themes, and their last check
+wp repoupdater check [<slug>] [--force]   # check for updates; --force skips the cache
+wp repoupdater token set [--repo=<owner/repo>] < token.txt
+wp repoupdater token test [--repo=<owner/repo>]
+```
+
+`list` and `check` support `--format=json` and `--fields`. `check` and `token test` exit with an
+error when something fails. Install updates with `wp plugin update` and `wp theme update`.
+
+### Hooks for developers
+
+| Hook | Type | Purpose |
+|---|---|---|
+| `repoupdater/release` | filter | The release to offer (`Release` or `null`), `Package` |
+| `repoupdater/asset_pattern` | filter | File name pattern of the zip (or `null` for the default), `Package` |
+| `repoupdater/cache_ttl` | filter | Seconds that release data is reused |
+| `repoupdater/http_args` | filter | Arguments of a request to GitHub, URL |
+| `repoupdater/updated` | action | After an update; gets the `Package` with its new version |
+
 ## Development
 
 The PHP tooling runs in Docker, so your local PHP version and extensions do not matter.
@@ -84,6 +156,7 @@ The PHP tooling runs in Docker, so your local PHP version and extensions do not 
 bin/dev composer install   # install dependencies
 bin/dev check              # PHPCS + PHPStan + PHPUnit on PHP 8.1
 bin/dev lint | analyse | test
+bin/dev i18n               # update languages/ after changing texts; then translate the .po and run it again
 PHP_IMAGE=php:8.4-cli bin/dev test   # tests on another PHP version
 ```
 
@@ -101,11 +174,20 @@ plugin's Parsedown.
 npm install
 npm run env:start   # WordPress 7.2 on http://localhost:8888 (admin / password)
 npm run smoke       # activate the plugin and fail on any notice in debug.log
-npm run e2e         # update a public and a private test plugin and a test theme through RepoUpdater
+npm run e2e         # update test plugins (public, private, beta, bad checksum) and a theme through RepoUpdater
 npm run e2e:ui      # click through every tab of Settings → RepoUpdater
+npm run e2e:self-update   # build release zips and let RepoUpdater update itself, in a separate site
 npm run env:stop
 ```
 
 The E2E test does not call GitHub: the must-use plugin `tests/e2e/mock-github.php` answers
-requests for the fictional repository `repoupdater-e2e/ru-test-plugin` with fixtures that
+requests for the fictional owner `repoupdater-e2e` with fixtures that
 `tests/e2e/build-fixtures.py` builds. All other requests pass through unchanged.
+
+Do not update RepoUpdater itself in the wp-env site: its plugin folder is your working copy, and
+WordPress would replace it.
+
+### Releasing RepoUpdater
+
+Set the version in `repoupdater.php` (the `Version` header and `REPOUPDATER_VERSION`), commit, and
+push a tag such as `v1.0.1`. The release workflow runs all checks and publishes the release.

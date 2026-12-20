@@ -1,0 +1,44 @@
+# Builds and publishes a GitHub release when you push a version tag (v1.2.3 or v2.0.0-beta.1).
+#
+# This is also the template for your own plugins and themes: copy this file and
+# bin/build-release.sh, and see "Releasing your own plugins and themes" in RepoUpdater's README.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  # Template: remove this job, and "needs" below, when your repository has no ci.yml with "workflow_call".
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Build and publish
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      # Template: set this to the folder name of your plugin or theme, if the repository has another name.
+      SLUG: ${{ github.event.repository.name }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          tools: composer:v2
+          coverage: none
+      - run: bin/build-release.sh "$TAG"
+      # gh publishes the release only after all files are uploaded, so sites never see half a release.
+      # A version with a hyphen (v2.0.0-beta.1) becomes a pre-release, for the beta channel only.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" dist/* --verify-tag --title "$TAG" --generate-notes "${flags[@]}"

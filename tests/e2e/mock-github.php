@@ -1,11 +1,13 @@
 <?php
 /**
  * Plugin Name: RepoUpdater E2E GitHub mock
- * Description: Test-only must-use plugin. Plays GitHub for the fictional owner "repoupdater-e2e"; all other requests pass through.
+ * Description: Test-only must-use plugin. Plays GitHub for the fictional owner "repoupdater-e2e" (and, in the self-update test, for muisit/repoupdater); all other requests pass through.
  *
  * Repositories:
  * - repoupdater-e2e/ru-test-plugin     public
  * - repoupdater-e2e/ru-private-plugin  private: needs "Authorization: Bearer e2e-secret-token"
+ * - and the other ones in build-fixtures.py, public
+ * - muisit/repoupdater                 only when the constant REPOUPDATER_E2E_SELF is defined
  *
  * Like GitHub, an asset URL with Accept: application/octet-stream answers with a 302 to a
  * signed URL on objects.githubusercontent.com. That host rejects requests that carry an
@@ -55,7 +57,9 @@ add_filter(
 		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
 		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
 
-		$api_prefix = '/repos/repoupdater-e2e/';
+		$self       = '/repos/muisit/repoupdater';
+		$is_self    = defined( 'REPOUPDATER_E2E_SELF' ) && ( $path === $self || str_starts_with( $path, $self . '/' ) );
+		$api_prefix = $is_self ? '/repos/muisit/' : '/repos/repoupdater-e2e/';
 		$is_api     = 'api.github.com' === $host && str_starts_with( $path, $api_prefix );
 		$is_storage = 'objects.githubusercontent.com' === $host && str_starts_with( $path, '/e2e/' );
 		if ( ! $is_api && ! $is_storage ) {
@@ -109,7 +113,7 @@ add_filter(
 			if ( 'application/octet-stream' !== ( $headers['accept'] ?? '' ) ) {
 				return repoupdater_e2e_response( 200, '{"id":' . (int) $rest[3] . ',"note":"asset metadata, not the file"}' );
 			}
-			$signed = 'https://objects.githubusercontent.com/e2e/' . rawurlencode( $repo ) . '/' . (int) $rest[3] . '/' . rawurlencode( $repo ) . '.zip?X-Amz-Signature=e2e';
+			$signed = 'https://objects.githubusercontent.com/e2e/' . rawurlencode( $repo ) . '/asset-' . (int) $rest[3] . '?X-Amz-Signature=e2e';
 			return repoupdater_e2e_response( 302, '', array( 'location' => $signed ) );
 		}
 

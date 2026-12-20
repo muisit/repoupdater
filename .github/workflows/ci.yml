@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Called by release.yml.
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -25,6 +27,11 @@ jobs:
           coverage: none
       - uses: ramsey/composer-install@v3
       - run: vendor/bin/phpcs
+      - name: Check the Dutch translation
+        run: |
+          sudo apt-get install -y gettext
+          msgfmt --check -o /dev/null languages/repoupdater-nl_NL.po
+          msgattrib --untranslated --no-obsolete languages/repoupdater-nl_NL.po | (! grep .)
 
   analyse:
     name: PHPStan
@@ -79,3 +86,4 @@ jobs:
       - run: npm run smoke
       - run: npm run e2e
       - run: npm run e2e:ui
+      - run: npm run e2e:self-update

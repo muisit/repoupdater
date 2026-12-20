@@ -3,9 +3,10 @@
  * Plugin Name:       RepoUpdater
  * Plugin URI:        https://github.com/muisit/repoupdater
  * Description:       Update your own plugins and themes from GitHub releases instead of wordpress.org.
- * Version:           0.1.0
+ * Version:           1.0.0
  * Requires at least: 6.1
  * Requires PHP:      8.1
+ * Tested up to:      7.2
  * Author:            muisit
  * License:           Apache-2.0
  * License URI:       https://www.apache.org/licenses/LICENSE-2.0
@@ -22,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'REPOUPDATER_VERSION', '0.1.0' );
+define( 'REPOUPDATER_VERSION', '1.0.0' );
 define( 'REPOUPDATER_FILE', __FILE__ );
 define( 'REPOUPDATER_DIR', __DIR__ );
 

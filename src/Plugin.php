@@ -12,6 +12,8 @@ namespace RepoUpdater;
 use RepoUpdater\Admin\ListBadges;
 use RepoUpdater\Admin\Notices;
 use RepoUpdater\Admin\SettingsPage;
+use RepoUpdater\Cli\Command;
+use RepoUpdater\Cli\TokenCommand;
 use RepoUpdater\Filesystem\WpFilesystem;
 use RepoUpdater\GitHub\GitHubProvider;
 use RepoUpdater\GitHub\ReleaseSelector;
@@ -23,6 +25,7 @@ use RepoUpdater\Storage\Settings;
 use RepoUpdater\Storage\TokenVault;
 use RepoUpdater\Updater\Downloader;
 use RepoUpdater\Updater\InfoProvider;
+use RepoUpdater\Updater\ManualCheck;
 use RepoUpdater\Updater\SourceFixer;
 use RepoUpdater\Updater\UpdateChecker;
 use RepoUpdater\Updater\UpdateListener;
@@ -79,6 +82,7 @@ final class Plugin {
 		$client   = new Client();
 		$registry = new PackageRegistry();
 		$provider = new GitHubProvider( $client, new ReleaseCache(), new ReleaseSelector(), $this->tokens(), $log );
+		$checker  = new ManualCheck( $provider );
 
 		// The configured TTL is the default; later filters can still change it.
 		add_filter( 'repoupdater/cache_ttl', array( $settings, 'cache_ttl' ), 5, 0 );
@@ -92,8 +96,13 @@ final class Plugin {
 		( new UpdateListener( $registry, $log ) )->register();
 
 		if ( is_admin() ) {
-			( new SettingsPage( $registry, $provider, $this->tokens(), $log, new Notices() ) )->register();
+			( new SettingsPage( $registry, $provider, $this->tokens(), $log, new Notices(), $checker ) )->register();
 			( new ListBadges( $registry ) )->register();
+		}
+
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'repoupdater', new Command( $registry, $provider, $checker ) );
+			\WP_CLI::add_command( 'repoupdater token', new TokenCommand( $this->tokens(), $provider, $log ) );
 		}
 
 		if ( is_multisite() ) {

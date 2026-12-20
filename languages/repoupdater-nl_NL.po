@@ -1,0 +1,616 @@
+msgid ""
+msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: nl_NL\n"
+"Language-Team: Dutch\n"
+"Last-Translator: \n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: 2026-12-20T11:18:57+00:00\n"
+"POT-Creation-Date: 2026-12-20T11:17:18+00:00\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"Project-Id-Version: RepoUpdater 1.0.0\n"
+"Report-Msgid-Bugs-To: https://github.com/muisit/repoupdater/issues\n"
+"X-Domain: repoupdater\n"
+"X-Generator: WP-CLI 3.0.1\n"
+
+#. Plugin Name of the plugin
+#: repoupdater.php:3
+#: src/Admin/SettingsPage.php:75
+#: src/Admin/SettingsPage.php:76
+#: src/Admin/SettingsPage.php:166
+msgid "RepoUpdater"
+msgstr "RepoUpdater"
+
+#. Plugin URI of the plugin
+#: repoupdater.php:4
+msgid "https://github.com/muisit/repoupdater"
+msgstr "https://github.com/muisit/repoupdater"
+
+#. Description of the plugin
+#: repoupdater.php:5
+msgid "Update your own plugins and themes from GitHub releases instead of wordpress.org."
+msgstr "Werk je eigen plugins en thema's bij vanuit GitHub-releases in plaats van wordpress.org."
+
+#. Author of the plugin
+#: repoupdater.php:10
+msgid "muisit"
+msgstr "muisit"
+
+#: repoupdater.php:36
+msgid "RepoUpdater is not installed correctly: vendor/autoload.php is missing. Install it from a release zip or run \"composer install\"."
+msgstr "RepoUpdater is niet goed geïnstalleerd: vendor/autoload.php ontbreekt. Installeer de zip van een release of voer \"composer install\" uit."
+
+#: src/Admin/ListBadges.php:89
+msgid "Updates via GitHub:"
+msgstr "Updates via GitHub:"
+
+#: src/Admin/OverviewTable.php:51
+msgid "Name"
+msgstr "Naam"
+
+#: src/Admin/OverviewTable.php:52
+#: src/Admin/SettingsPage.php:256
+#: src/Admin/SettingsPage.php:379
+msgid "Repository"
+msgstr "Repository"
+
+#: src/Admin/OverviewTable.php:53
+msgid "Installed"
+msgstr "Geïnstalleerd"
+
+#: src/Admin/OverviewTable.php:54
+msgid "Latest release"
+msgstr "Nieuwste release"
+
+#: src/Admin/OverviewTable.php:55
+msgid "Channel"
+msgstr "Kanaal"
+
+#: src/Admin/OverviewTable.php:56
+msgid "Last check"
+msgstr "Laatste controle"
+
+#: src/Admin/OverviewTable.php:57
+msgid "Status"
+msgstr "Status"
+
+#: src/Admin/OverviewTable.php:73
+msgid "No plugins or themes have an Update URI that points to GitHub yet. Add \"Update URI: https://github.com/owner/repo\" to the header of a plugin's main file or a theme's style.css."
+msgstr "Er zijn nog geen plugins of thema's met een Update URI die naar GitHub verwijst. Zet \"Update URI: https://github.com/owner/repo\" in de header van het hoofdbestand van een plugin of in de style.css van een thema."
+
+#: src/Admin/OverviewTable.php:93
+msgid "Check now"
+msgstr "Nu controleren"
+
+#: src/Admin/OverviewTable.php:95
+msgid "Theme"
+msgstr "Thema"
+
+#: src/Admin/OverviewTable.php:95
+msgid "Plugin"
+msgstr "Plugin"
+
+#: src/Admin/OverviewTable.php:121
+msgid "Beta"
+msgstr "Bèta"
+
+#: src/Admin/OverviewTable.php:121
+msgid "Stable"
+msgstr "Stabiel"
+
+#: src/Admin/OverviewTable.php:125
+msgid "Never"
+msgstr "Nooit"
+
+#. translators: %s: human readable time difference, e.g. "5 mins".
+#: src/Admin/OverviewTable.php:130
+#, php-format
+msgid "%s ago"
+msgstr "%s geleden"
+
+#: src/Admin/OverviewTable.php:149
+msgid "Not checked yet"
+msgstr "Nog niet gecontroleerd"
+
+#: src/Admin/OverviewTable.php:150
+msgid "No installable release (a release with a zip asset) found"
+msgstr "Geen installeerbare release (een release met een zip-bestand) gevonden"
+
+#: src/Admin/OverviewTable.php:153
+msgid "Update available"
+msgstr "Update beschikbaar"
+
+#: src/Admin/OverviewTable.php:155
+msgid "Go to updates"
+msgstr "Naar updates"
+
+#: src/Admin/OverviewTable.php:157
+msgid "Up to date"
+msgstr "Bijgewerkt"
+
+#: src/Admin/SettingsPage.php:93
+#: src/Admin/SettingsPage.php:161
+msgid "Settings"
+msgstr "Instellingen"
+
+#: src/Admin/SettingsPage.php:116
+msgid "Check GitHub every"
+msgstr "GitHub controleren elke"
+
+#: src/Admin/SettingsPage.php:124
+msgid "Debug log"
+msgstr "Debuglog"
+
+#: src/Admin/SettingsPage.php:159
+msgid "Overview"
+msgstr "Overzicht"
+
+#: src/Admin/SettingsPage.php:160
+msgid "Tokens"
+msgstr "Tokens"
+
+#: src/Admin/SettingsPage.php:162
+msgid "Log"
+msgstr "Log"
+
+#: src/Admin/SettingsPage.php:169
+msgid "RepoUpdater sections"
+msgstr "Onderdelen van RepoUpdater"
+
+#: src/Admin/SettingsPage.php:203
+msgid "Plugins and themes whose Update URI points to a GitHub repository. WordPress offers their updates on the normal Updates screen."
+msgstr "Plugins en thema's waarvan de Update URI naar een GitHub-repository verwijst. WordPress biedt hun updates aan op het gewone updatescherm."
+
+#: src/Admin/SettingsPage.php:208
+msgid "Check all now"
+msgstr "Alles nu controleren"
+
+#: src/Admin/SettingsPage.php:225
+msgid "Stored tokens"
+msgstr "Opgeslagen tokens"
+
+#: src/Admin/SettingsPage.php:226
+msgid "A token is needed for private repositories, and raises GitHub's limit from 60 to 5,000 requests per hour. Use a fine-grained personal access token with read-only access to \"Contents\". The most specific token wins: repository, then owner, then all of github.com."
+msgstr "Voor privérepository's is een token nodig. Een token verhoogt ook de limiet van GitHub van 60 naar 5.000 verzoeken per uur. Gebruik een fine-grained personal access token met alleen-lezentoegang tot \"Contents\". Het meest specifieke token wint: eerst repository, dan eigenaar, dan heel github.com."
+
+#: src/Admin/SettingsPage.php:229
+#: src/Admin/SettingsPage.php:299
+msgid "Applies to"
+msgstr "Geldt voor"
+
+#: src/Admin/SettingsPage.php:230
+msgid "Stored in"
+msgstr "Opgeslagen in"
+
+#: src/Admin/SettingsPage.php:231
+msgid "Actions"
+msgstr "Acties"
+
+#: src/Admin/SettingsPage.php:234
+msgid "No tokens yet. Public repositories work without one."
+msgstr "Nog geen tokens. Openbare repository's werken zonder token."
+
+#: src/Admin/SettingsPage.php:238
+msgid "Test"
+msgstr "Testen"
+
+#: src/Admin/SettingsPage.php:240
+msgid "Delete"
+msgstr "Verwijderen"
+
+#: src/Admin/SettingsPage.php:245
+msgid "wp-config.php (edit it there)"
+msgstr "wp-config.php (wijzig het daar)"
+
+#: src/Admin/SettingsPage.php:245
+msgid "Database, encrypted"
+msgstr "Database, versleuteld"
+
+#: src/Admin/SettingsPage.php:254
+msgid "Which token each repository uses"
+msgstr "Welk token elke repository gebruikt"
+
+#: src/Admin/SettingsPage.php:257
+#: src/Admin/SettingsPage.php:311
+msgid "Token"
+msgstr "Token"
+
+#: src/Admin/SettingsPage.php:269
+msgid "None (public access)"
+msgstr "Geen (openbare toegang)"
+
+#: src/Admin/SettingsPage.php:275
+msgid "Tokens in wp-config.php"
+msgstr "Tokens in wp-config.php"
+
+#: src/Admin/SettingsPage.php:276
+msgid "Instead of storing tokens here, you can define them in wp-config.php. Those take precedence over a database token for the same scope:"
+msgstr "Je kunt tokens ook in wp-config.php definiëren in plaats van ze hier op te slaan. Die gaan vóór een token in de database met hetzelfde bereik:"
+
+#: src/Admin/SettingsPage.php:293
+msgid "Add or replace a token"
+msgstr "Een token toevoegen of vervangen"
+
+#: src/Admin/SettingsPage.php:307
+msgid "\"owner/repo\" for one repository, \"owner\" for all repositories of a user or organisation, or leave empty for all of github.com."
+msgstr "\"owner/repo\" voor één repository, \"owner\" voor alle repository's van een gebruiker of organisatie, of laat leeg voor heel github.com."
+
+#: src/Admin/SettingsPage.php:314
+msgid "Stored encrypted. It is never shown again."
+msgstr "Wordt versleuteld opgeslagen en nooit meer getoond."
+
+#: src/Admin/SettingsPage.php:318
+msgid "Check"
+msgstr "Controle"
+
+#: src/Admin/SettingsPage.php:320
+msgid "Test the token with GitHub before saving"
+msgstr "Het token vóór het opslaan testen bij GitHub"
+
+#: src/Admin/SettingsPage.php:324
+msgid "Save token"
+msgstr "Token opslaan"
+
+#: src/Admin/SettingsPage.php:351
+msgid "hours"
+msgstr "uur"
+
+#: src/Admin/SettingsPage.php:353
+msgid "How long release information from GitHub is reused before asking again. \"Check now\" and \"Check again\" on the Updates screen always ask GitHub."
+msgstr "Hoelang releasegegevens van GitHub worden hergebruikt voordat ze opnieuw worden opgevraagd. \"Nu controleren\" en \"Opnieuw controleren\" op het updatescherm vragen ze altijd op bij GitHub."
+
+#: src/Admin/SettingsPage.php:365
+msgid "Also log unchanged checks and successful downloads"
+msgstr "Ook controles zonder wijzigingen en geslaagde downloads loggen"
+
+#. translators: %d: number of entries.
+#: src/Admin/SettingsPage.php:374
+#, php-format
+msgid "The last %d checks, downloads, updates and errors, newest first."
+msgstr "De laatste %d controles, downloads, updates en fouten, nieuwste eerst."
+
+#: src/Admin/SettingsPage.php:377
+msgid "Time"
+msgstr "Tijd"
+
+#: src/Admin/SettingsPage.php:378
+msgid "Level"
+msgstr "Niveau"
+
+#: src/Admin/SettingsPage.php:380
+msgid "Message"
+msgstr "Bericht"
+
+#: src/Admin/SettingsPage.php:383
+msgid "Nothing logged yet."
+msgstr "Nog niets gelogd."
+
+#: src/Admin/SettingsPage.php:401
+msgid "Clear log"
+msgstr "Log wissen"
+
+#: src/Admin/SettingsPage.php:414
+msgid "That plugin or theme is not managed by RepoUpdater."
+msgstr "Die plugin of dat thema wordt niet door RepoUpdater beheerd."
+
+#: src/Admin/SettingsPage.php:428
+msgid "There are no plugins or themes to check."
+msgstr "Er zijn geen plugins of thema's om te controleren."
+
+#: src/Admin/SettingsPage.php:448
+msgid "Use \"owner/repo\", \"owner\" or leave the field empty."
+msgstr "Gebruik \"owner/repo\" of \"owner\", of laat het veld leeg."
+
+#: src/Admin/SettingsPage.php:452
+msgid "That does not look like a GitHub token."
+msgstr "Dat lijkt geen GitHub-token te zijn."
+
+#: src/Admin/SettingsPage.php:456
+msgid "wp-config.php already defines a token for this scope, and it would take precedence. Change it there."
+msgstr "In wp-config.php staat al een token voor dit bereik, en dat zou voorgaan. Wijzig het daar."
+
+#: src/Admin/SettingsPage.php:464
+#: src/Admin/SettingsPage.php:473
+msgid "The token was not saved:"
+msgstr "Het token is niet opgeslagen:"
+
+#: src/Admin/SettingsPage.php:477
+#: src/Cli/TokenCommand.php:76
+msgid "Token saved."
+msgstr "Token opgeslagen."
+
+#. translators: %s: what the token applies to.
+#: src/Admin/SettingsPage.php:482
+#, php-format
+msgid "Token saved for %s."
+msgstr "Token opgeslagen voor %s."
+
+#: src/Admin/SettingsPage.php:496
+msgid "Token deleted."
+msgstr "Token verwijderd."
+
+#. translators: %s: what the token applied to.
+#: src/Admin/SettingsPage.php:501
+#, php-format
+msgid "Token deleted for %s."
+msgstr "Token verwijderd voor %s."
+
+#: src/Admin/SettingsPage.php:516
+msgid "No readable token for this scope. If the WordPress salts changed, enter the token again."
+msgstr "Geen leesbaar token voor dit bereik. Voer het token opnieuw in als de WordPress-salts zijn gewijzigd."
+
+#: src/Admin/SettingsPage.php:533
+msgid "Log cleared."
+msgstr "Log gewist."
+
+#: src/Admin/SettingsPage.php:550
+msgid "no installable release (a release with a zip asset) found."
+msgstr "geen installeerbare release (een release met een zip-bestand) gevonden."
+
+#. translators: 1: plugin name, 2: version.
+#: src/Admin/SettingsPage.php:553
+#, php-format
+msgid "%1$s: version %2$s is available on the Updates screen."
+msgstr "%1$s: versie %2$s staat klaar op het updatescherm."
+
+#. translators: 1: plugin name, 2: version.
+#: src/Admin/SettingsPage.php:556
+#, php-format
+msgid "%1$s is up to date (%2$s)."
+msgstr "%1$s is bijgewerkt (%2$s)."
+
+#: src/Admin/SettingsPage.php:568
+msgid "Sorry, you are not allowed to do that."
+msgstr "Je hebt geen toestemming om dat te doen."
+
+#: src/Admin/SettingsPage.php:602
+msgid "all repositories on github.com"
+msgstr "alle repository's op github.com"
+
+#: src/Admin/SettingsPage.php:612
+msgid "Error"
+msgstr "Fout"
+
+#: src/Admin/SettingsPage.php:613
+msgid "Debug"
+msgstr "Debug"
+
+#: src/Admin/SettingsPage.php:614
+msgid "Info"
+msgstr "Info"
+
+#: src/GitHub/GitHubProvider.php:194
+msgid "GitHub rejected the token (HTTP 401); it may be expired, revoked or mistyped."
+msgstr "GitHub weigerde het token (HTTP 401). Misschien is het verlopen, ingetrokken of verkeerd getypt."
+
+#. translators: %s: repository.
+#: src/GitHub/GitHubProvider.php:198
+#, php-format
+msgid "The token is valid, but has no access to %s."
+msgstr "Het token is geldig, maar heeft geen toegang tot %s."
+
+#. translators: %d: HTTP status code.
+#: src/GitHub/GitHubProvider.php:202
+#: src/GitHub/GitHubProvider.php:505
+#, php-format
+msgid "Unexpected response from GitHub: HTTP %d."
+msgstr "Onverwacht antwoord van GitHub: HTTP %d."
+
+#. translators: 1: requests left, 2: limit.
+#: src/GitHub/GitHubProvider.php:207
+#, php-format
+msgid "%1$s of %2$s API requests left this hour."
+msgstr "Nog %1$s van de %2$s API-verzoeken over dit uur."
+
+#: src/GitHub/GitHubProvider.php:210
+msgid "The token works."
+msgstr "Het token werkt."
+
+#. translators: %s: repository.
+#: src/GitHub/GitHubProvider.php:211
+#, php-format
+msgid "The token works and can read %s."
+msgstr "Het token werkt en kan %s lezen."
+
+#. translators: %s: release tag.
+#: src/GitHub/GitHubProvider.php:297
+#, php-format
+msgid "Release %s has an invalid SHA-256 checksum."
+msgstr "Release %s heeft een ongeldige SHA-256-controlesom."
+
+#. translators: 1: file name, 2: HTTP status code.
+#: src/GitHub/GitHubProvider.php:348
+#, php-format
+msgid "Could not download %1$s from GitHub: HTTP %2$d."
+msgstr "Kon %1$s niet downloaden van GitHub: HTTP %2$d."
+
+#. translators: %s: release tag.
+#: src/GitHub/GitHubProvider.php:360
+#, php-format
+msgid "The info.json of release %s is not valid JSON."
+msgstr "De info.json van release %s is geen geldige JSON."
+
+#. translators: 1: release tag, 2: plugin or theme name.
+#: src/GitHub/GitHubProvider.php:398
+#, php-format
+msgid "Skipped release %1$s: it has no matching zip for %2$s."
+msgstr "Release %1$s overgeslagen: er is geen passende zip voor %2$s."
+
+#: src/GitHub/GitHubProvider.php:485
+msgid "Checked GitHub: no changes."
+msgstr "GitHub gecontroleerd: geen wijzigingen."
+
+#: src/GitHub/GitHubProvider.php:492
+msgid "GitHub rejected the token (HTTP 401); it may be expired or revoked."
+msgstr "GitHub weigerde het token (HTTP 401). Misschien is het verlopen of ingetrokken."
+
+#: src/GitHub/GitHubProvider.php:498
+msgid "Repository not found, or it is private and needs a token."
+msgstr "Repository niet gevonden, of hij is privé en er is een token nodig."
+
+#: src/GitHub/GitHubProvider.php:499
+msgid "Repository not found, or the token has no access to it."
+msgstr "Repository niet gevonden, of het token heeft er geen toegang toe."
+
+#: src/GitHub/GitHubProvider.php:510
+msgid "GitHub returned an invalid release list."
+msgstr "GitHub stuurde een ongeldige lijst met releases."
+
+#. translators: %d: number of releases.
+#: src/GitHub/GitHubProvider.php:527
+#, php-format
+msgid "Checked GitHub: %d release(s)."
+msgstr "GitHub gecontroleerd: %d release(s)."
+
+#. translators: %s: date and time.
+#: src/GitHub/GitHubProvider.php:572
+#, php-format
+msgid "GitHub rate limit reached; retrying after %s UTC."
+msgstr "Verzoeklimiet van GitHub bereikt. Nieuwe poging na %s UTC."
+
+#: src/Http/TokenSafeClient.php:49
+msgid "Refusing to download from a non-HTTPS URL."
+msgstr "Downloaden van een URL zonder HTTPS is geweigerd."
+
+#: src/Http/TokenSafeClient.php:59
+msgid "Too many redirects from GitHub."
+msgstr "Te veel omleidingen van GitHub."
+
+#: src/Http/TokenSafeClient.php:86
+msgid "GitHub sent a redirect without a location."
+msgstr "GitHub stuurde een omleiding zonder locatie."
+
+#: src/Plugin.php:139
+msgid "RepoUpdater does not support WordPress multisite. It may not work as expected on this installation."
+msgstr "RepoUpdater ondersteunt WordPress multisite niet. Mogelijk werkt de plugin niet goed op deze installatie."
+
+#: src/Storage/TokenVault.php:149
+msgid "Invalid scope; use \"owner/repo\", \"owner\" or an empty string."
+msgstr "Ongeldig bereik. Gebruik \"owner/repo\", \"owner\" of een lege waarde."
+
+#: src/Storage/TokenVault.php:152
+msgid "Invalid token."
+msgstr "Ongeldig token."
+
+#: src/Storage/TokenVault.php:310
+msgid "No encryption key: define REPOUPDATER_KEY or set unique AUTH_KEY and SECURE_AUTH_SALT values in wp-config.php."
+msgstr "Geen versleutelingssleutel: definieer REPOUPDATER_KEY of stel unieke waarden in voor AUTH_KEY en SECURE_AUTH_SALT in wp-config.php."
+
+#. translators: %s: asset id.
+#: src/Updater/Downloader.php:105
+#, php-format
+msgid "Downloaded release asset %s."
+msgstr "Releasebestand %s gedownload."
+
+#: src/Updater/Downloader.php:108
+msgid "Download failed:"
+msgstr "Downloaden mislukt:"
+
+#: src/Updater/Downloader.php:156
+msgid "Could not find the release of this download on GitHub, so it cannot be verified. Check for updates again."
+msgstr "De release van deze download is niet gevonden op GitHub en kan dus niet worden geverifieerd. Controleer opnieuw op updates."
+
+#: src/Updater/Downloader.php:162
+msgid "The SHA-256 checksum of the download does not match the release. The update was not installed."
+msgstr "De SHA-256-controlesom van de download komt niet overeen met de release. De update is niet geïnstalleerd."
+
+#. translators: %s: release tag.
+#: src/Updater/Downloader.php:171
+#, php-format
+msgid "Verified the SHA-256 checksum of release %s."
+msgstr "SHA-256-controlesom van release %s geverifieerd."
+
+#: src/Updater/Downloader.php:195
+msgid "The downloaded release asset could not be read."
+msgstr "Het gedownloade releasebestand kon niet worden gelezen."
+
+#: src/Updater/Downloader.php:200
+msgid "The downloaded release asset is not a zip file."
+msgstr "Het gedownloade releasebestand is geen zip-bestand."
+
+#: src/Updater/Downloader.php:211
+msgid "GitHub rejected the token (HTTP 401) while downloading; it may be expired or revoked."
+msgstr "GitHub weigerde het token tijdens het downloaden (HTTP 401). Misschien is het verlopen of ingetrokken."
+
+#: src/Updater/Downloader.php:212
+msgid "GitHub refused the download (HTTP 403); the token may lack access, or the rate limit was reached."
+msgstr "GitHub weigerde de download (HTTP 403). Misschien heeft het token geen toegang of is de verzoeklimiet bereikt."
+
+#: src/Updater/Downloader.php:213
+msgid "Release asset not found (HTTP 404); for a private repository a token with access is required."
+msgstr "Releasebestand niet gevonden (HTTP 404). Voor een privérepository is een token met toegang nodig."
+
+#. translators: %d: HTTP status code.
+#: src/Updater/Downloader.php:214
+#, php-format
+msgid "Download failed: HTTP %d."
+msgstr "Downloaden mislukt: HTTP %d."
+
+#. translators: %s: link to the GitHub repository.
+#: src/Updater/InfoProvider.php:135
+#, php-format
+msgid "See the repository on GitHub: %s"
+msgstr "Bekijk de repository op GitHub: %s"
+
+#: src/Updater/InfoProvider.php:159
+msgid "Sorry, you are not allowed to view this."
+msgstr "Je hebt geen toestemming om dit te bekijken."
+
+#: src/Updater/InfoProvider.php:165
+msgid "This plugin or theme is not managed by RepoUpdater."
+msgstr "Deze plugin of dit thema wordt niet door RepoUpdater beheerd."
+
+#: src/Updater/InfoProvider.php:186
+msgid "Changelog"
+msgstr "Wijzigingen"
+
+#: src/Updater/InfoProvider.php:187
+msgid "Description"
+msgstr "Beschrijving"
+
+#: src/Updater/SourceFixer.php:67
+msgid "Installation failed:"
+msgstr "Installeren mislukt:"
+
+#: src/Updater/SourceFixer.php:96
+msgid "Unexpected package location."
+msgstr "Onverwachte locatie van het pakket."
+
+#. translators: %s: folder name.
+#: src/Updater/SourceFixer.php:102
+#, php-format
+msgid "The zip contains a \"%s\" folder next to other files; put everything inside that folder."
+msgstr "De zip bevat een map \"%s\" naast andere bestanden. Zet alles in die map."
+
+#: src/Updater/SourceFixer.php:110
+msgid "Could not create the package folder."
+msgstr "Kon de pakketmap niet aanmaken."
+
+#. translators: %s: file name.
+#: src/Updater/SourceFixer.php:115
+#, php-format
+msgid "Could not move \"%s\" into the package folder."
+msgstr "Kon \"%s\" niet naar de pakketmap verplaatsen."
+
+#: src/Updater/SourceFixer.php:120
+msgid "Could not rename the unpacked folder."
+msgstr "Kon de uitgepakte map niet hernoemen."
+
+#. translators: 1: folder name, 2: file name.
+#: src/Updater/SourceFixer.php:139
+#, php-format
+msgid "The release does not contain %1$s/%2$s; is it the right zip?"
+msgstr "De release bevat geen %1$s/%2$s. Is dit de juiste zip?"
+
+#. translators: 1: version in the plugin or theme file, 2: release version.
+#: src/Updater/SourceFixer.php:171
+#, php-format
+msgid "Warning: the files say version %1$s, but the GitHub release is %2$s."
+msgstr "Waarschuwing: volgens de bestanden is dit versie %1$s, maar de GitHub-release is %2$s."
+
+#. translators: 1: plugin or theme name, 2: version.
+#: src/Updater/UpdateListener.php:74
+#, php-format
+msgid "Updated %1$s to version %2$s."
+msgstr "%1$s bijgewerkt naar versie %2$s."

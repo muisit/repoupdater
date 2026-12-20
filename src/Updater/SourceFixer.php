@@ -64,7 +64,7 @@ class SourceFixer {
 			// SourceException for a bad zip layout; a plain RuntimeException when $wp_filesystem is missing.
 			// The upgrader prints WP_Error messages without escaping, and they can contain names from the zip.
 			$code = $e instanceof SourceException ? 'repoupdater_invalid_package' : 'repoupdater_fs_error';
-			$this->log?->error( $package->repo->full_name(), 'Installation failed: ' . $e->getMessage() );
+			$this->log?->error( $package->repo->full_name(), __( 'Installation failed:', 'repoupdater' ) . ' ' . $e->getMessage() );
 			return new \WP_Error( $code, esc_html( $e->getMessage() ) );
 		}
 
@@ -93,12 +93,13 @@ class SourceFixer {
 		}
 
 		if ( ! str_starts_with( $source, $remote_source ) ) {
-			throw new SourceException( 'Unexpected package location.' );
+			throw new SourceException( __( 'Unexpected package location.', 'repoupdater' ) );
 		}
 
 		if ( $this->filesystem->exists( self::unslash( $target ) ) ) {
 			throw new SourceException(
-				sprintf( 'The zip contains a "%s" folder next to other files; put everything inside that folder.', $package->slug )
+				/* translators: %s: folder name. */
+				sprintf( __( 'The zip contains a "%s" folder next to other files; put everything inside that folder.', 'repoupdater' ), $package->slug )
 			);
 		}
 
@@ -106,16 +107,17 @@ class SourceFixer {
 			// Files sit in the root of the zip: wrap them in a folder.
 			$entries = $this->filesystem->list( $remote_source );
 			if ( ! $this->filesystem->mkdir( self::unslash( $target ) ) ) {
-				throw new SourceException( 'Could not create the package folder.' );
+				throw new SourceException( __( 'Could not create the package folder.', 'repoupdater' ) );
 			}
 			foreach ( $entries as $entry ) {
 				if ( ! $this->filesystem->move( $remote_source . $entry, $target . $entry ) ) {
-					throw new SourceException( sprintf( 'Could not move "%s" into the package folder.', $entry ) );
+					/* translators: %s: file name. */
+					throw new SourceException( sprintf( __( 'Could not move "%s" into the package folder.', 'repoupdater' ), $entry ) );
 				}
 			}
 		} elseif ( ! $this->filesystem->move( self::unslash( $source ), self::unslash( $target ) ) ) {
 			// One folder with another name (e.g. "my-plugin-1.2.0"): rename it.
-			throw new SourceException( 'Could not rename the unpacked folder.' );
+			throw new SourceException( __( 'Could not rename the unpacked folder.', 'repoupdater' ) );
 		}
 
 		$this->assert_main_file( $target, $package );
@@ -133,7 +135,8 @@ class SourceFixer {
 		$main_file = $package->main_file();
 		if ( ! $this->filesystem->exists( $target . $main_file ) ) {
 			throw new SourceException(
-				sprintf( 'The release does not contain %s/%s; is it the right zip?', $package->slug, $main_file )
+				/* translators: 1: folder name, 2: file name. */
+				sprintf( __( 'The release does not contain %1$s/%2$s; is it the right zip?', 'repoupdater' ), $package->slug, $main_file )
 			);
 		}
 	}

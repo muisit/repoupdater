@@ -70,7 +70,8 @@ class UpdateListener {
 			if ( null === $package ) {
 				continue;
 			}
-			$this->log->info( $package->repo->full_name(), sprintf( 'Updated %s to version %s.', $package->name, $package->version ) );
+			/* translators: 1: plugin or theme name, 2: version. */
+			$this->log->info( $package->repo->full_name(), sprintf( __( 'Updated %1$s to version %2$s.', 'repoupdater' ), $package->name, $package->version ) );
 
 			/**
 			 * Fires after a RepoUpdater-managed plugin or theme was updated.

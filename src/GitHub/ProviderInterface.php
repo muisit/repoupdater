@@ -33,4 +33,14 @@ interface ProviderInterface {
 	 * @param Release $release The release.
 	 */
 	public function package_url( Package $package, Release $release ): string;
+
+	/**
+	 * Returns the release's optional metadata (requirements); empty when there is none.
+	 *
+	 * Never throws, like latest_release().
+	 *
+	 * @param Package $package The package.
+	 * @param Release $release The release.
+	 */
+	public function metadata( Package $package, Release $release ): ReleaseMetadata;
 }

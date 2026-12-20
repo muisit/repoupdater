@@ -12,6 +12,8 @@ namespace RepoUpdater\Updater;
 use RepoUpdater\GitHub\GitHubProvider;
 use RepoUpdater\Http\Client;
 use RepoUpdater\Http\HttpException;
+use RepoUpdater\Http\TokenSafeClient;
+use RepoUpdater\Package\Package;
 use RepoUpdater\Package\PackageRegistry;
 use RepoUpdater\Package\RepoUrl;
 use RepoUpdater\Storage\Log;
@@ -20,8 +22,8 @@ use RepoUpdater\Storage\Log;
  * Hooks upgrader_pre_download for managed packages.
  *
  * The package URL is the REST API asset URL. GitHub answers it with a redirect to its
- * storage host (objects.githubusercontent.com or similar) using a short-lived signed URL.
- * We follow redirects ourselves, one hop at a time, and only send the token to api.github.com.
+ * storage host; TokenSafeClient follows that without sending the token along. The zip is then
+ * verified against the release's SHA-256 checksums, if it has any.
  */
 class Downloader {
 
@@ -30,14 +32,14 @@ class Downloader {
 	 */
 	public const ASSET_URL_PATTERN = '#^https://api\.github\.com/repos/([^/?\#]+)/([^/?\#]+)/releases/assets/(\d+)$#';
 
-	/**
-	 * The only host that ever receives the token.
-	 */
-	public const TOKEN_HOST = 'api.github.com';
-
-	private const MAX_HOPS = 5;
-
 	private const TIMEOUT = 300;
+
+	/**
+	 * HTTP client that never sends the token outside api.github.com.
+	 *
+	 * @var TokenSafeClient
+	 */
+	private readonly TokenSafeClient $http;
 
 	/**
 	 * Creates a temporary file name for a download.
@@ -58,10 +60,11 @@ class Downloader {
 	public function __construct(
 		private readonly PackageRegistry $registry,
 		private readonly GitHubProvider $provider,
-		private readonly Client $client,
+		Client $client,
 		?callable $tempfile = null,
 		private readonly ?Log $log = null
 	) {
+		$this->http     = new TokenSafeClient( $client );
 		$this->tempfile = $tempfile ?? static fn( string $name ): string => wp_tempnam( $name );
 	}
 
@@ -97,10 +100,12 @@ class Downloader {
 
 		try {
 			$file = $this->download( $repo, $package );
-			$this->log?->debug( $repo->full_name(), 'Downloaded release asset ' . basename( $package ) . '.' );
+			$this->verify( $managed, (int) basename( $package ), $file );
+			/* translators: %s: asset id. */
+			$this->log?->debug( $repo->full_name(), sprintf( __( 'Downloaded release asset %s.', 'repoupdater' ), basename( $package ) ) );
 			return $file;
 		} catch ( HttpException $e ) {
-			$this->log?->error( $repo->full_name(), 'Download failed: ' . $e->getMessage() );
+			$this->log?->error( $repo->full_name(), __( 'Download failed:', 'repoupdater' ) . ' ' . $e->getMessage() );
 			return new \WP_Error( 'repoupdater_download_failed', esc_html( $e->getMessage() ) );
 		}
 	}
@@ -117,42 +122,54 @@ class Downloader {
 		$file = ( $this->tempfile )( basename( (string) wp_parse_url( $url, PHP_URL_PATH ) ) . '.zip' );
 
 		try {
-			$api_headers = $this->provider->api_headers( $repo, 'application/octet-stream' );
-
-			for ( $hop = 0; $hop <= self::MAX_HOPS; $hop++ ) {
-				$parts = wp_parse_url( $url );
-				if ( ! is_array( $parts ) || 'https' !== ( $parts['scheme'] ?? '' ) || empty( $parts['host'] ) ) {
-					throw new HttpException( 'Refusing to download from a non-HTTPS URL.' );
-				}
-
-				$response = $this->client->get(
-					$url,
-					self::headers_for_host( strtolower( $parts['host'] ), $api_headers ),
-					array(
-						'redirection' => 0,
-						'filename'    => $file,
-						'timeout'     => self::TIMEOUT,
-					)
-				);
-
-				if ( in_array( $response->status, array( 301, 302, 303, 307, 308 ), true ) ) {
-					$url = self::resolve_location( $response->header( 'location' ), $parts );
-					continue;
-				}
-
-				if ( 200 === $response->status ) {
-					self::assert_zip( $file );
-					return $file;
-				}
-
+			$response = $this->http->get(
+				$url,
+				$this->provider->api_headers( $repo, 'application/octet-stream' ),
+				array(
+					'filename' => $file,
+					'timeout'  => self::TIMEOUT,
+				)
+			);
+			if ( 200 !== $response->status ) {
 				throw new HttpException( self::error_message( $response->status ) );
-			}//end for
-
-			throw new HttpException( 'Too many redirects while downloading the release.' );
+			}
+			self::assert_zip( $file );
+			return $file;
 		} catch ( HttpException $e ) {
 			wp_delete_file( $file );
 			throw $e;
 		}//end try
+	}
+
+	/**
+	 * Verifies a downloaded zip against every checksum of its release; deletes it when it cannot be trusted.
+	 *
+	 * @param Package $package  The package being updated.
+	 * @param int     $asset_id Asset id of the zip.
+	 * @param string  $file     Path of the downloaded zip.
+	 * @throws HttpException When a checksum does not match or cannot be read.
+	 */
+	private function verify( Package $package, int $asset_id, string $file ): void {
+		try {
+			$release = $this->provider->release_for_asset( $package, $asset_id );
+			if ( null === $release ) {
+				throw new HttpException( __( 'Could not find the release of this download on GitHub, so it cannot be verified. Check for updates again.', 'repoupdater' ) );
+			}
+			$checksums = $this->provider->checksums( $package, $release );
+			$actual    = array() === $checksums ? '' : (string) hash_file( 'sha256', $file );
+			foreach ( $checksums as $expected ) {
+				if ( ! hash_equals( $expected, $actual ) ) {
+					throw new HttpException( __( 'The SHA-256 checksum of the download does not match the release. The update was not installed.', 'repoupdater' ) );
+				}
+			}
+		} catch ( HttpException $e ) {
+			wp_delete_file( $file );
+			throw $e;
+		}
+		if ( array() !== $checksums ) {
+			/* translators: %s: release tag. */
+			$this->log?->debug( $package->repo->full_name(), sprintf( __( 'Verified the SHA-256 checksum of release %s.', 'repoupdater' ), $release->tag ) );
+		}
 	}
 
 	/**
@@ -168,41 +185,6 @@ class Downloader {
 	}
 
 	/**
-	 * Request headers for a hop: the API headers (with token) for api.github.com, none of them elsewhere.
-	 *
-	 * @param string                $host        Lower-case host of the request.
-	 * @param array<string, string> $api_headers Headers for api.github.com.
-	 * @return array<string, string>
-	 */
-	public static function headers_for_host( string $host, array $api_headers ): array {
-		if ( self::TOKEN_HOST === $host ) {
-			return $api_headers;
-		}
-		return array( 'Accept' => 'application/octet-stream' );
-	}
-
-	/**
-	 * Turns a Location header into an absolute URL.
-	 *
-	 * @param string               $location Location header.
-	 * @param array<string, mixed> $current  Parsed URL of the request that redirected.
-	 * @throws HttpException When the header is missing.
-	 */
-	private static function resolve_location( string $location, array $current ): string {
-		$location = trim( $location );
-		if ( '' === $location ) {
-			throw new HttpException( 'GitHub sent a redirect without a location.' );
-		}
-		if ( str_starts_with( $location, '//' ) ) {
-			return 'https:' . $location;
-		}
-		if ( str_starts_with( $location, '/' ) ) {
-			return 'https://' . $current['host'] . $location;
-		}
-		return $location;
-	}
-
-	/**
 	 * Checks the download is a zip file (and not, say, a JSON error page).
 	 *
 	 * @param string $file Path.
@@ -210,12 +192,12 @@ class Downloader {
 	 */
 	private static function assert_zip( string $file ): void {
 		if ( ! is_readable( $file ) ) {
-			throw new HttpException( 'The downloaded release asset could not be read.' );
+			throw new HttpException( __( 'The downloaded release asset could not be read.', 'repoupdater' ) );
 		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads 4 bytes of a local temp file.
 		$magic = (string) file_get_contents( $file, false, null, 0, 4 );
 		if ( "PK\x03\x04" !== $magic && "PK\x05\x06" !== $magic ) {
-			throw new HttpException( 'The downloaded release asset is not a zip file.' );
+			throw new HttpException( __( 'The downloaded release asset is not a zip file.', 'repoupdater' ) );
 		}
 	}
 
@@ -226,10 +208,10 @@ class Downloader {
 	 */
 	private static function error_message( int $status ): string {
 		return match ( $status ) {
-			401     => 'GitHub rejected the token (HTTP 401) while downloading; it may be expired or revoked.',
-			403     => 'GitHub refused the download (HTTP 403); the token may lack access, or the rate limit was reached.',
-			404     => 'Release asset not found (HTTP 404); for a private repository a token with access is required.',
-			default => sprintf( 'Download failed: HTTP %d.', $status ),
+			401     => __( 'GitHub rejected the token (HTTP 401) while downloading; it may be expired or revoked.', 'repoupdater' ),
+			403     => __( 'GitHub refused the download (HTTP 403); the token may lack access, or the rate limit was reached.', 'repoupdater' ),
+			404     => __( 'Release asset not found (HTTP 404); for a private repository a token with access is required.', 'repoupdater' ),
+			default => sprintf( /* translators: %d: HTTP status code. */ __( 'Download failed: HTTP %d.', 'repoupdater' ), $status ),
 		};
 	}
 }

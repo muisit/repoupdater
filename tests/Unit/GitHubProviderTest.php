@@ -44,6 +44,7 @@ final class GitHubProviderTest extends TestCase {
 		$this->provider  = new GitHubProvider( $this->client, $this->cache, new ReleaseSelector(), $tokens );
 		$this->repo      = self::package()->repo;
 		\Brain\Monkey\Functions\when( 'get_option' )->justReturn( array() );
+		\Brain\Monkey\Functions\when( 'wp_parse_url' )->alias( 'parse_url' );
 	}
 
 	private static function fixture(): string {
