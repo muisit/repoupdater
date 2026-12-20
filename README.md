@@ -79,10 +79,11 @@ the checksum, and publishes them as a GitHub release when you push a version tag
    called.
 3. List files that do not belong in the zip in `.gitattributes`, such as
    `/tests export-ignore`, `/bin export-ignore` and `/.github export-ignore`.
-4. Change the `Version` header, commit, and push a tag with the same version:
+4. Change the `Version` header, commit, and push a tag with the same version. The script
+   [bin/release.sh](bin/release.sh) does all of that; copy it too:
 
    ```bash
-   git tag v1.2.3 && git push origin v1.2.3
+   bin/release.sh 1.2.3 --push
    ```
 
 A version with a hyphen, such as `v2.0.0-beta.1`, becomes a pre-release for the beta channel.
@@ -189,5 +190,9 @@ WordPress would replace it.
 
 ### Releasing RepoUpdater
 
-Set the version in `repoupdater.php` (the `Version` header and `REPOUPDATER_VERSION`), commit, and
-push a tag such as `v1.0.1`. The release workflow runs all checks and publishes the release.
+```bash
+bin/release.sh patch          # or minor, major, or an exact version such as 1.1.0-beta.1
+```
+
+This sets the version in `repoupdater.php`, commits it and adds the tag. With `--push` it also
+pushes both. The release workflow runs all checks and publishes the release.
