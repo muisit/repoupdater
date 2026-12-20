@@ -2,7 +2,8 @@
 # Builds the release assets of a WordPress plugin or theme in dist/:
 #
 #   <slug>.zip          one folder <slug>/ with the committed files, without those marked
-#                       export-ignore in .gitattributes, plus the BUILD_PATHS
+#                       export-ignore in .gitattributes, plus the BUILD_PATHS (without
+#                       the documentation and tooling files of bundled packages)
 #   <slug>.zip.sha256   its checksum
 #   info.json           requirements (from the headers) and checksum, read by RepoUpdater
 #
@@ -17,7 +18,8 @@
 #                  (default: composer install without dev packages, if there is a composer.json)
 #   BUILD_PATHS    generated, uncommitted paths to add to the zip (default: "vendor vendor-prefixed")
 #
-# Only committed files end up in the zip. Needs git, zip and php (and composer, if used).
+# Only committed files end up in the zip. Needs git, zip and php (and composer or docker, if
+# there is a composer.json).
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -29,7 +31,12 @@ build_paths="${BUILD_PATHS-vendor vendor-prefixed}"
 if [ -z "${BUILD_COMMAND+set}" ]; then
 	BUILD_COMMAND=""
 	if [ -f composer.json ]; then
-		BUILD_COMMAND="composer install --no-dev --optimize-autoloader --no-interaction --no-progress"
+		composer=composer
+		if ! command -v composer >/dev/null || ! php -r 'exit( extension_loaded( "mbstring" ) ? 0 : 1 );'; then
+			echo "No usable local Composer (it needs PHP with mbstring); using Docker." >&2
+			composer="docker run --rm -u $(id -u):$(id -g) -e COMPOSER_HOME=/tmp/composer -v \"\$PWD\":/app -w /app composer:2 composer"
+		fi
+		BUILD_COMMAND="$composer install --no-dev --optimize-autoloader --no-interaction --no-progress"
 	fi
 fi
 
@@ -75,6 +82,10 @@ if [ -n "$BUILD_COMMAND" ]; then
 			mkdir -p "$(dirname "$package/$path")"
 			rm -rf "${package:?}/$path"
 			cp -R "$work/source/$path" "$package/$path"
+			# Documentation and tooling of bundled packages. Licenses stay: they must be distributed.
+			find "$package/$path" \( -name .github -o -iname 'readme*.md' -o -iname 'changelog*.md' \
+				-o -name composer.json -o -name composer.lock -o -name .gitignore -o -name .gitattributes \
+				-o -name 'phpunit.xml*' -o -name 'phpstan*.neon*' \) -prune -exec rm -rf {} +
 		fi
 	done
 fi

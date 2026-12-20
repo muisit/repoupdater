@@ -21,16 +21,7 @@ git config user.name test
 git config user.email test@example.com
 git add -A
 git commit --quiet --allow-empty -m "Working copy"
-# Reuse the verified strauss.phar.
-if [ -d "$root/.tools" ]; then cp -R "$root/.tools" .tools; fi
 export SLUG=repoupdater
-composer=composer
-if ! command -v composer >/dev/null || ! php -m | grep -qx mbstring; then
-	# Like bin/dev: the local PHP does not matter.
-	composer="docker run --rm -u $(id -u):$(id -g) -e COMPOSER_HOME=/tmp/composer -v \"\$PWD\":/app -w /app composer:2 composer"
-fi
-export BUILD_COMMAND="[ ! -d '$work/repoupdater/.tools' ] || cp -R '$work/repoupdater/.tools' .tools
-$composer install --no-dev --optimize-autoloader --no-interaction --no-progress"
 bin/build-release.sh
 mv dist "$work/old"
 old="$(php -r 'echo json_decode( file_get_contents( $argv[1] ) )->version;' "$work/old/info.json")"

@@ -14,6 +14,10 @@
 /phpstan.neon.dist export-ignore
 /phpunit.xml.dist export-ignore
 /PLAN.md export-ignore
+/README.md export-ignore
+# WordPress only reads the .mo files.
+/languages/*.po export-ignore
+/languages/*.pot export-ignore
 /composer.json export-ignore
 /composer.lock export-ignore
 

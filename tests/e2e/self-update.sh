@@ -39,7 +39,7 @@ wp core install --url=http://self-update.test --title=Self --admin_user=admin --
 echo "== Installing RepoUpdater $old from its release zip"
 wp plugin install "$e2e/build/repoupdater-installed.zip" --activate
 [ "$(wp plugin get repoupdater --field=version)" = "$old" ] || fail "expected $old to be installed"
-for file in tests bin .github PLAN.md composer.json vendor/php-stubs; do
+for file in tests bin .github PLAN.md README.md composer.json languages/repoupdater.pot vendor/php-stubs vendor-prefixed/erusev/parsedown/README.md; do
 	[ ! -e "wp-content/plugins/repoupdater/$file" ] || fail "$file does not belong in the release zip"
 done
 
